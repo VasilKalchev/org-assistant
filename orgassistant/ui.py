@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import curses
 import locale
+import os
+from dataclasses import dataclass
 from pathlib import Path
 
+from . import __version__
 from .actions import IgnoreList, move_entry, unique_destination
 from .config import Config
 from .fileinfo import describe
 from .suggesters import Suggester, Suggestion, gather_suggestions
 
 # Colour pairs.
-TITLE, SEL, KEY, DIM, ERR, OK = range(1, 7)
+TITLE, SEL, KEY, DIM, ERR, OK, ACCENT, BAR = range(1, 9)
 
 _COLORS = {
     TITLE: (curses.COLOR_CYAN, -1),
@@ -20,6 +23,8 @@ _COLORS = {
     DIM: (curses.COLOR_WHITE, -1),
     ERR: (curses.COLOR_RED, -1),
     OK: (curses.COLOR_GREEN, -1),
+    ACCENT: (curses.COLOR_MAGENTA, -1),
+    BAR: (curses.COLOR_WHITE, curses.COLOR_BLUE),
 }
 
 # Actions returned by the per-entry screen.
@@ -158,53 +163,160 @@ def browse_for_folder(stdscr, start: Path) -> Path | None:
 
 
 # --------------------------------------------------------------------------- #
+# Decision-screen rendering
+# --------------------------------------------------------------------------- #
+
+def progress_fill(done: int, total: int, width: int) -> int:
+    """Columns to fill for a `done`/`total` progress bar of `width`. Pure."""
+    if total <= 0 or width <= 0:
+        return 0
+    return max(0, min(width, round(done / total * width)))
+
+
+def _accent(selected: bool) -> int:
+    # Emphasis for a hotkey char: keep the row's background, add bold+underline.
+    # (Two colour pairs can't be OR-ed, so on a selected row we reuse SEL's bg.)
+    return (cp(SEL) if selected else cp(ACCENT)) | curses.A_BOLD | curses.A_UNDERLINE
+
+
+def _addhl(stdscr, y: int, x: int, text: str, key: str, base: int, accent: int) -> int:
+    """Draw `text` at (y, x) in `base`, emphasising the first `key` char. Returns end x."""
+    addstr(stdscr, y, x, text, base)
+    pos = text.lower().find(key.lower()) if key else -1
+    if pos >= 0:
+        addstr(stdscr, y, x + pos, text[pos], accent)
+    return x + len(text)
+
+
+def _draw_top(stdscr, w: int, index: int, total: int, config: Config) -> None:
+    app = f"org-assistant v{__version__}"
+    addstr(stdscr, 0, 1, app, cp(ACCENT) | curses.A_BOLD)
+    cfg = config.source.name if config.source else "(defaults)"
+    addstr(stdscr, 0, max(len(app) + 3, w - len(cfg) - 1), cfg, cp(DIM) | curses.A_DIM)
+
+    counter = f"[{index + 1}/{total}]"
+    line = counter.ljust(w - 1)
+    filled = progress_fill(index + 1, total, w - 1)
+    addstr(stdscr, 1, 0, line[:filled], cp(BAR))
+    addstr(stdscr, 1, filled, line[filled:], 0)
+
+
+def _draw_path(stdscr, y: int, path: Path) -> None:
+    parent = str(path.parent)
+    prefix = parent if parent.endswith(os.sep) else parent + os.sep
+    addstr(stdscr, y, 1, prefix, cp(DIM) | curses.A_DIM)
+    addstr(stdscr, y, 1 + len(prefix), path.name, cp(ACCENT) | curses.A_BOLD)
+
+
+def _draw_option(stdscr, y: int, w: int, label: str, hotkey: str, selected: bool,
+                 *, number: int | None = None, right: str = "") -> None:
+    base = cp(SEL) if selected else 0
+    marker = "> " if selected else "  "
+    if number is not None:
+        text, key = f"{marker}{number}. {label}", str(number)
+    else:
+        text, key = f"{marker}{label}", hotkey
+    if selected:
+        addstr(stdscr, y, 1, text.ljust(w - 2), base)  # fill the row background
+    _addhl(stdscr, y, 1, text, key, base, _accent(selected))
+    if right:
+        addstr(stdscr, y, w - len(right) - 2, right, base if selected else cp(DIM) | curses.A_DIM)
+
+
+def _draw_legend(stdscr, y: int, w: int) -> None:
+    base = cp(KEY)
+    accent = cp(ACCENT) | curses.A_BOLD | curses.A_UNDERLINE
+    x = 1
+    for lit in (" ↑/↓ move", " · Enter accept", " · "):
+        addstr(stdscr, y, x, lit, base)
+        x += len(lit)
+    x = _addhl(stdscr, y, x, "ignore", "i", base, accent)
+    addstr(stdscr, y, x, " · ", base)
+    x += 3
+    _addhl(stdscr, y, x, "quit", "q", base, accent)
+
+
+# --------------------------------------------------------------------------- #
 # Per-entry decision screen
 # --------------------------------------------------------------------------- #
+
+@dataclass
+class _Option:
+    type: str                       # 'suggestion' | 'manual' | 'help' | 'skip'
+    label: str
+    hotkey: str
+    number: int | None = None
+    suggestion: Suggestion | None = None
+    source: str = ""
+
 
 def decide_entry(stdscr, entry: Path, index: int, total: int,
                  suggesters: list[Suggester], config: Config, ignore: IgnoreList) -> str:
     suggestions, serrors = gather_suggestions(entry, suggesters)
     details = describe(entry)  # computed once, not per keypress
+
+    options = [
+        _Option("suggestion", s.label, str(i + 1), number=i + 1, suggestion=s, source=s.source)
+        for i, s in enumerate(suggestions)
+    ]
+    options += [
+        _Option("manual", "Choose a folder manually", "m"),
+        _Option("help", "Help me decide", "h"),
+        _Option("skip", "Skip this run", "s"),
+    ]
     sel = 0
+    message = ""
+
+    def activate(opt: _Option) -> str | None:
+        nonlocal message
+        if opt.type == "suggestion":
+            return DONE if _move_to(stdscr, entry, opt.suggestion) else None
+        if opt.type == "manual":
+            target = browse_for_folder(stdscr, config.manual_root)
+            if target is not None and _move(stdscr, entry, target / entry.name):
+                return DONE
+            return None
+        if opt.type == "skip":
+            return DONE
+        if opt.type == "help":
+            message = "Help me decide — not implemented yet"
+            return None
+        return None
 
     while True:
         stdscr.erase()
         h, w = stdscr.getmaxyx()
-        tag = "DIR " if entry.is_dir() else "FILE"
-        addstr(stdscr, 0, 0, f" org-assistant  [{index + 1}/{total}]  {tag}".ljust(w - 1),
-               cp(TITLE) | curses.A_BOLD)
-        addstr(stdscr, 1, 1, entry.name, curses.A_BOLD)
-        addstr(stdscr, 2, 1, str(details.path), cp(DIM))  # printed for terminal preview/open
-        addstr(stdscr, 3, 1, f"{details.kind} · {details.size} · {details.modified}", cp(DIM))
-        y = 4
+        _draw_top(stdscr, w, index, total, config)
+
+        y = 3  # row 2 left blank
+        _draw_path(stdscr, y, details.path)
+        y += 1
+        addstr(stdscr, y, 1, f"{details.kind} · {details.size} · {details.modified}",
+               cp(DIM) | curses.A_DIM)
+        y += 1
         for line in details.preview:
-            addstr(stdscr, y, 3, line, cp(DIM))
+            addstr(stdscr, y, 3, line, cp(DIM) | curses.A_DIM)
             y += 1
 
         y += 1
         addstr(stdscr, y, 1, "Suggested locations:", cp(KEY))
         y += 1
+        indexed = list(enumerate(options))
         if suggestions:
-            for i, sug in enumerate(suggestions):
-                attr = cp(SEL) if i == sel else 0
-                addstr(stdscr, y, 1, f"{'> ' if i == sel else '  '}{i + 1}. {sug.label}", attr)
-                addstr(stdscr, y, w - len(sug.source) - 3, f"[{sug.source}]", cp(DIM))
-                y += 1
+            for i, opt in indexed:
+                if opt.type == "suggestion":
+                    _draw_option(stdscr, y, w, opt.label, opt.hotkey, i == sel,
+                                 number=opt.number, right=f"[{opt.source}]")
+                    y += 1
         else:
-            addstr(stdscr, y, 3, "(no suggestions from any script)", cp(DIM))
+            addstr(stdscr, y, 3, "(no suggestions from any script)", cp(DIM) | curses.A_DIM)
             y += 1
 
         y += 1
-        for text in (
-            "Actions:",
-            "  [Enter] accept highlighted suggestion",
-            "  [m] choose a folder manually",
-            "  [i] ignore (remember, never ask again)",
-            "  [s] skip (this run only)",
-            "  [q] quit",
-        ):
-            addstr(stdscr, y, 1, text, cp(KEY) if text == "Actions:" else 0)
-            y += 1
+        for i, opt in indexed:
+            if opt.type != "suggestion":
+                _draw_option(stdscr, y, w, opt.label, opt.hotkey, i == sel)
+                y += 1
 
         if serrors:
             y += 1
@@ -213,30 +325,36 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
                 y += 1
                 addstr(stdscr, y, 3, e, cp(ERR))
 
-        addstr(stdscr, h - 1, 0,
-               " Up/Down select  1-9 quick-pick  m manual  i ignore  s skip  q quit", cp(KEY))
+        if message:
+            addstr(stdscr, h - 2, 1, message, cp(ERR))
+        _draw_legend(stdscr, h - 1, w)
         stdscr.refresh()
 
         ch = stdscr.getch()
-        if ch in (curses.KEY_UP, ord("k")) and suggestions:
-            sel = (sel - 1) % len(suggestions)
-        elif ch in (curses.KEY_DOWN, ord("j")) and suggestions:
-            sel = (sel + 1) % len(suggestions)
+        if ch in (curses.KEY_UP, ord("k")):
+            sel = (sel - 1) % len(options)
+        elif ch in (curses.KEY_DOWN, ord("j")):
+            sel = (sel + 1) % len(options)
         elif ord("1") <= ch <= ord("9"):
             n = ch - ord("1")
-            if n < len(suggestions) and _move_to(stdscr, entry, suggestions[n]):
-                return DONE
+            if n < len(suggestions):
+                r = activate(options[n])
+                if r:
+                    return r
         elif ch in (curses.KEY_ENTER, 10, 13):
-            if suggestions and _move_to(stdscr, entry, suggestions[sel]):
-                return DONE
+            r = activate(options[sel])
+            if r:
+                return r
         elif ch in (ord("m"), ord("M")):
-            target = browse_for_folder(stdscr, config.manual_root)
-            if target is not None and _move(stdscr, entry, target / entry.name):
-                return DONE
+            r = activate(next(o for o in options if o.type == "manual"))
+            if r:
+                return r
+        elif ch in (ord("h"), ord("H")):
+            activate(next(o for o in options if o.type == "help"))
+        elif ch in (ord("s"), ord("S")):
+            return DONE
         elif ch in (ord("i"), ord("I")):
             ignore.add(entry)
-            return DONE
-        elif ch in (ord("s"), ord("S")):
             return DONE
         elif ch in (ord("q"), ord("Q")):
             return QUIT

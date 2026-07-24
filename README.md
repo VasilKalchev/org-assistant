@@ -45,16 +45,19 @@ python organize.py ROOT [--config PATH] [--list-suggesters]
 
 ### Keys
 
-Per-entry screen:
+Per-entry screen. The suggestions plus *manual*, *help*, and *skip* form one
+list you move through with the arrow keys; each also has a quick-pick key
+(highlighted inside its label).
 
 | Key | Action |
 |-----|--------|
-| `↑`/`↓` or `k`/`j` | move highlight between suggestions |
-| `Enter` | accept highlighted suggestion |
+| `↑`/`↓` or `k`/`j` | move the highlight through the whole option list |
+| `Enter` | activate the highlighted option |
 | `1`–`9` | quick-pick a suggestion by number |
 | `m` | choose a target folder manually |
-| `i` | ignore (remember forever) |
+| `h` | "Help me decide" (placeholder — not implemented yet) |
 | `s` | skip (this run only) |
+| `i` | ignore (remember forever) |
 | `q` | quit |
 
 Manual folder browser:

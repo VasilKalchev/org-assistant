@@ -21,6 +21,7 @@ class Config:
     suggesters_dir: Path
     manual_root: Path
     ignore_file: Path
+    source: Path | None  # the config file actually loaded, else None (defaults)
 
     @classmethod
     def load(cls, config_path: Path | None = None) -> "Config":
@@ -46,4 +47,5 @@ class Config:
                 data.get("ignore_file"),
                 _xdg("XDG_STATE_HOME", ".local/state") / "org-assistant" / "ignored.json",
             ),
+            source=path if path.is_file() else None,
         )
