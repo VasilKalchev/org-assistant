@@ -84,6 +84,7 @@ Relative paths resolve relative to the config file; `~` expands to home.
 | `suggesters_dir` | folder of suggester scripts | `suggesters/` next to `organize.py` |
 | `manual_root` | where `[m]` browsing starts | `~/` |
 | `ignore_file` | JSON store for ignored paths | `~/.local/state/org-assistant/ignored.json` |
+| `decision_tree` | "Help me decide" tree file | `decision_tree.toml` next to the config |
 
 ## Writing a suggester script
 
@@ -121,6 +122,43 @@ Notes:
 - Duplicate `(dir, name)` suggestions across scripts are de-duplicated.
 - Exceptions in a suggester are caught and shown as an error — one bad script
   won't crash the app.
+
+## "Help me decide" (the decision tree)
+
+Where suggesters guess automatically, the `h` option walks you through questions
+you define, then hands off to the folder browser. It's driven by a TOML file (see
+`decision_tree.toml.example`) pointed to by the `decision_tree` config key.
+
+A tree is a set of named nodes. Each node has a `question` and a list of
+`choices`; every choice has a `label` and **exactly one** of:
+
+| Field | Meaning |
+|-------|---------|
+| `goto = "<node id>"` | jump to another question |
+| `target = "<folder>"` | a leaf — opens the folder browser rooted at `<folder>` so you pick the exact subfolder, then the file is moved there |
+
+`root` names the starting node. Paths may use `~`.
+
+```toml
+root = "start"
+
+[nodes.start]
+question = "What kind of item is this?"
+choices = [
+  { label = "Work document", goto = "work" },
+  { label = "Personal photo", target = "~/Media/Photos" },
+]
+
+[nodes.work]
+question = "Which project?"
+choices = [
+  { label = "Project Apollo", target = "~/Work/Apollo" },
+]
+```
+
+Navigate with numbers/arrows, `Enter` to choose, `Backspace` to go up a question,
+`Esc` to cancel. If the file is missing or invalid, the option reports it instead
+of running; validation errors are shown on the startup screen.
 
 See `suggesters/10_by_extension.py` (files, single suggestion) and
 `suggesters/20_dated_media.py` (files+dirs, multiple suggestions, rename) for

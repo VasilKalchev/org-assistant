@@ -11,6 +11,7 @@ from pathlib import Path
 from . import __version__
 from .actions import IgnoreList, move_entry, unique_destination
 from .config import Config
+from .decision import Choice, DecisionTree
 from .fileinfo import describe
 from .suggesters import Suggester, Suggestion, gather_suggestions
 
@@ -251,7 +252,8 @@ class _Option:
 
 
 def decide_entry(stdscr, entry: Path, index: int, total: int,
-                 suggesters: list[Suggester], config: Config, ignore: IgnoreList) -> str:
+                 suggesters: list[Suggester], tree: DecisionTree | None,
+                 config: Config, ignore: IgnoreList) -> str:
     suggestions, serrors = gather_suggestions(entry, suggesters)
     details = describe(entry)  # computed once, not per keypress
 
@@ -279,8 +281,10 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
         if opt.type == "skip":
             return DONE
         if opt.type == "help":
-            message = "Help me decide — not implemented yet"
-            return None
+            if tree is None:
+                message = "No decision tree configured — set decision_tree in your config"
+                return None
+            return run_decision(stdscr, entry, details, tree, config)
         return None
 
     while True:
@@ -386,26 +390,107 @@ def _move(stdscr, entry: Path, dest: Path) -> bool:
 
 
 # --------------------------------------------------------------------------- #
+# "Help me decide" — walk the decision tree
+# --------------------------------------------------------------------------- #
+
+def _nearest_existing(path: Path) -> Path:
+    """The path itself if it exists, else its closest existing ancestor."""
+    p = path
+    while not p.exists() and p.parent != p:
+        p = p.parent
+    return p
+
+
+def run_decision(stdscr, entry: Path, details, tree: DecisionTree,
+                 config: Config) -> str | None:
+    """Walk the tree by asking questions. Returns DONE after a move, else None."""
+    stack: list[str] = []       # visited node ids, for Back
+    current = tree.root
+    sel = 0
+
+    def take(choice: Choice) -> str | None:
+        nonlocal current, sel
+        if choice.goto:                       # descend to the next question
+            stack.append(current)
+            current, sel = choice.goto, 0
+            return None
+        start = _nearest_existing(choice.target)   # leaf: hand off to the browser
+        target = browse_for_folder(stdscr, start)
+        if target is not None and _move(stdscr, entry, target / entry.name):
+            return DONE
+        return None
+
+    while True:
+        node = tree.nodes.get(current)
+        if node is None:                      # shouldn't happen (validated on load)
+            return None
+        choices = node.choices
+
+        stdscr.erase()
+        h, w = stdscr.getmaxyx()
+        addstr(stdscr, 0, 1, "Help me decide", cp(ACCENT) | curses.A_BOLD)
+        _draw_path(stdscr, 2, details.path)
+        addstr(stdscr, 3, 1, f"{details.kind} · {details.size} · {details.modified}",
+               cp(DIM) | curses.A_DIM)
+
+        y = 5
+        addstr(stdscr, y, 1, node.question, cp(KEY))
+        y += 1
+        for i, choice in enumerate(choices):
+            hint = "" if choice.goto else f"→ {choice.target}"
+            _draw_option(stdscr, y, w, choice.label, str(i + 1), i == sel,
+                         number=i + 1, right=hint)
+            y += 1
+
+        addstr(stdscr, h - 1, 0,
+               " ↑/↓ move  Enter choose  1-9 quick-pick  Backspace back  Esc cancel", cp(KEY))
+        stdscr.refresh()
+
+        ch = stdscr.getch()
+        if ch in (curses.KEY_UP, ord("k")):
+            sel = (sel - 1) % len(choices)
+        elif ch in (curses.KEY_DOWN, ord("j")):
+            sel = (sel + 1) % len(choices)
+        elif ord("1") <= ch <= ord("9"):
+            n = ch - ord("1")
+            if n < len(choices):
+                r = take(choices[n])
+                if r:
+                    return r
+        elif ch in (curses.KEY_ENTER, 10, 13):
+            r = take(choices[sel])
+            if r:
+                return r
+        elif ch in (curses.KEY_BACKSPACE, 127, 8, curses.KEY_LEFT):
+            if stack:
+                current, sel = stack.pop(), 0
+            else:
+                return None
+        elif ch == 27:  # Esc
+            return None
+
+
+# --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
 
-def run(root: Path, suggesters: list[Suggester], config: Config,
-        ignore: IgnoreList, load_errors: list[str]) -> int:
+def run(root: Path, suggesters: list[Suggester], tree: DecisionTree | None,
+        config: Config, ignore: IgnoreList, load_errors: list[str]) -> int:
     locale.setlocale(locale.LC_ALL, "")  # so non-ASCII glyphs render under curses
     try:
-        curses.wrapper(_main_loop, root, suggesters, config, ignore, load_errors)
+        curses.wrapper(_main_loop, root, suggesters, tree, config, ignore, load_errors)
     except KeyboardInterrupt:
         return 130
     return 0
 
 
-def _main_loop(stdscr, root, suggesters, config, ignore, load_errors) -> None:
+def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors) -> None:
     curses.curs_set(0)
     _init_colors()
 
     if load_errors:
         stdscr.erase()
-        addstr(stdscr, 0, 0, "Some suggester scripts failed to load:", cp(ERR) | curses.A_BOLD)
+        addstr(stdscr, 0, 0, "Some scripts/config failed to load:", cp(ERR) | curses.A_BOLD)
         for i, e in enumerate(load_errors[:10]):
             addstr(stdscr, 2 + i, 2, e, cp(ERR))
         addstr(stdscr, curses.LINES - 1, 0, "Press any key to continue...", cp(KEY))
@@ -416,7 +501,7 @@ def _main_loop(stdscr, root, suggesters, config, ignore, load_errors) -> None:
         key=lambda p: (not p.is_dir(), p.name.lower()),
     )
     for i, entry in enumerate(entries):
-        if decide_entry(stdscr, entry, i, len(entries), suggesters, config, ignore) == QUIT:
+        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config, ignore) == QUIT:
             break
 
     stdscr.erase()

@@ -21,6 +21,7 @@ class Config:
     suggesters_dir: Path
     manual_root: Path
     ignore_file: Path
+    decision_tree: Path | None  # "Help me decide" tree file, else None
     source: Path | None  # the config file actually loaded, else None (defaults)
 
     @classmethod
@@ -46,6 +47,10 @@ class Config:
             ignore_file=resolve(
                 data.get("ignore_file"),
                 _xdg("XDG_STATE_HOME", ".local/state") / "org-assistant" / "ignored.json",
+            ),
+            decision_tree=resolve(
+                data.get("decision_tree"),
+                (path.parent / "decision_tree.toml") if path.is_file() else None,
             ),
             source=path if path.is_file() else None,
         )

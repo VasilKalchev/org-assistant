@@ -1,0 +1,29 @@
+# Decision tree for the "Help me decide" (h) option.
+#
+# Copy to  decision_tree.toml  next to your config.toml (or point at it with the
+# `decision_tree` key in config.toml).
+#
+# A tree is a set of named [nodes.<id>]. Each node asks a `question` and lists
+# `choices`. Every choice has a `label` and EXACTLY ONE of:
+#   goto   = "<node id>"     jump to another question
+#   target = "<folder>"      a leaf: opens the folder browser rooted here so you
+#                            pick the exact subfolder, then the file is moved
+# `root` names the node to start from. Paths may use ~.
+
+root = "start"
+
+[nodes.start]
+question = "What kind of item is this?"
+choices = [
+  { label = "Work document", goto = "work" },
+  { label = "Personal photo", target = "~/Media/Photos" },
+  { label = "Downloaded software", target = "~/Downloads/Software" },
+]
+
+[nodes.work]
+question = "Which project?"
+choices = [
+  { label = "Project Apollo", target = "~/Work/Apollo" },
+  { label = "Project Zephyr", target = "~/Work/Zephyr" },
+  { label = "Not project-specific", target = "~/Work" },
+]

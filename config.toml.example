@@ -17,3 +17,8 @@ manual_root = "~/"
 # Where the ignore list is stored (JSON).
 # Default: $XDG_STATE_HOME/org-assistant/ignored.json (~/.local/state/...).
 ignore_file = "~/.local/state/org-assistant/ignored.json"
+
+# Decision tree for the "Help me decide" (h) option. See decision_tree.toml.example.
+# Default: "decision_tree.toml" next to this config file (feature is simply off if
+# the file doesn't exist).
+decision_tree = "decision_tree.toml"

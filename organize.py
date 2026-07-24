@@ -9,6 +9,7 @@ from pathlib import Path
 
 from orgassistant.actions import IgnoreList
 from orgassistant.config import DEFAULT_CONFIG_PATH, Config
+from orgassistant.decision import load_tree
 from orgassistant.suggesters import load_suggesters
 
 
@@ -38,8 +39,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from orgassistant import ui  # imported here so non-UI commands need no curses
 
+    tree, tree_errors = load_tree(config.decision_tree)
     ignore = IgnoreList(config.ignore_file)
-    return ui.run(root, suggesters, config, ignore, load_errors)
+    return ui.run(root, suggesters, tree, config, ignore, load_errors + tree_errors)
 
 
 if __name__ == "__main__":
