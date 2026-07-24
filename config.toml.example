@@ -1,0 +1,19 @@
+# org-assistant configuration.
+#
+# Copy this to one of:
+#   $XDG_CONFIG_HOME/org-assistant/config.toml   (usually ~/.config/org-assistant/config.toml)
+# or pass an explicit path with --config PATH.
+#
+# Relative paths are resolved relative to this config file's directory.
+# A leading ~ is expanded to your home directory.
+
+# Directory holding the suggester scripts (Python modules).
+# Default: the "suggesters" folder next to organize.py.
+suggesters_dir = "suggesters"
+
+# Folder where manual browsing starts when you press [m].
+manual_root = "~/"
+
+# Where the ignore list is stored (JSON).
+# Default: $XDG_STATE_HOME/org-assistant/ignored.json (~/.local/state/...).
+ignore_file = "~/.local/state/org-assistant/ignored.json"
