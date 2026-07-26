@@ -10,6 +10,9 @@ For each entry directly under the root directory you get four choices:
 3. **Ignore** — remembered across runs; never asked about again.
 4. **Skip** — this run only.
 
+For a **folder**, you can also **descend into it** and organize its contents
+instead of moving the whole folder as one unit.
+
 Each entry is shown with its full path, type, size, modification time, and a
 compact preview (a few lines for text, dimensions for images, item count and
 sample names for folders). The full path is printed so terminals that support it
@@ -64,10 +67,15 @@ list you move through with the arrow keys; each also has a quick-pick key
 | `Enter` | activate the highlighted option |
 | `1`–`9` | quick-pick a suggestion by number |
 | `m` | choose a target folder manually |
+| `d` | descend into the folder and organize its contents (directories only) |
 | `h` | "Help me decide" — walk a decision tree (see below) |
 | `s` | skip (this run only) |
 | `i` | ignore (remember forever) |
 | `q` | quit |
+
+Descending processes each item inside the folder with the same screen (nesting as
+deep as you go); when you finish, you return to the folder's screen — now showing
+its updated contents — so you can move, skip, or ignore the folder itself.
 
 Manual folder browser:
 

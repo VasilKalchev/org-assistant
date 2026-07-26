@@ -28,8 +28,9 @@ _COLORS = {
     BAR: (curses.COLOR_WHITE, curses.COLOR_BLUE),
 }
 
-# Actions returned by the per-entry screen.
-QUIT, DONE = "quit", "done"
+# Actions returned by the per-entry screen. REFRESH is internal (re-read the
+# entry after descending into a folder) and never returned to the caller.
+QUIT, DONE, REFRESH = "quit", "done", "refresh"
 
 
 # --------------------------------------------------------------------------- #
@@ -254,20 +255,27 @@ class _Option:
 def decide_entry(stdscr, entry: Path, index: int, total: int,
                  suggesters: list[Suggester], tree: DecisionTree | None,
                  config: Config, ignore: IgnoreList, run_all: bool = False) -> str:
-    suggestions, serrors = gather_suggestions(entry, suggesters, config, run_all)
-    details = describe(entry)  # computed once, not per keypress
-
-    options = [
-        _Option("suggestion", s.label, str(i + 1), number=i + 1, suggestion=s, source=s.source)
-        for i, s in enumerate(suggestions)
-    ]
-    options += [
-        _Option("manual", "Choose a folder manually", "m"),
-        _Option("help", "Help me decide", "h"),
-        _Option("skip", "Skip this run", "s"),
-    ]
     sel = 0
     message = ""
+
+    def gather():
+        """(Re)compute the entry's suggestions, details, and option list."""
+        suggestions, serrors = gather_suggestions(entry, suggesters, config, run_all)
+        details = describe(entry)
+        options = [
+            _Option("suggestion", s.label, str(i + 1), number=i + 1, suggestion=s, source=s.source)
+            for i, s in enumerate(suggestions)
+        ]
+        if entry.is_dir():
+            options.append(_Option("descend", "Descend into folder", "d"))
+        options += [
+            _Option("manual", "Choose a folder manually", "m"),
+            _Option("help", "Help me decide", "h"),
+            _Option("skip", "Skip this run", "s"),
+        ]
+        return suggestions, serrors, details, options
+
+    suggestions, serrors, details, options = gather()
 
     def activate(opt: _Option) -> str | None:
         nonlocal message
@@ -281,6 +289,11 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             if target is not None and _move(stdscr, entry, target / entry.name):
                 return DONE
             return None
+        if opt.type == "descend":
+            if _process_directory(stdscr, entry, suggesters, tree, config,
+                                  ignore, run_all) == QUIT:
+                return QUIT
+            return REFRESH  # organized its contents; refresh this screen
         if opt.type == "skip":
             return DONE
         if opt.type == "help":
@@ -289,6 +302,20 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
                 return None
             return run_decision(stdscr, entry, details, tree, config)
         return None
+
+    def apply(opt: _Option) -> str | None:
+        """Run an option; return QUIT/DONE to leave, or None to stay (refreshing)."""
+        nonlocal suggestions, serrors, details, options, sel
+        result = activate(opt)
+        if result in (QUIT, DONE):
+            return result
+        if result == REFRESH:
+            suggestions, serrors, details, options = gather()
+            sel = 0
+        return None
+
+    def find(kind: str) -> _Option:
+        return next(o for o in options if o.type == kind)
 
     while True:
         stdscr.erase()
@@ -346,19 +373,25 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
         elif ord("1") <= ch <= ord("9"):
             n = ch - ord("1")
             if n < len(suggestions):
-                r = activate(options[n])
+                r = apply(options[n])
                 if r:
                     return r
         elif ch in (curses.KEY_ENTER, 10, 13):
-            r = activate(options[sel])
+            r = apply(options[sel])
             if r:
                 return r
         elif ch in (ord("m"), ord("M")):
-            r = activate(next(o for o in options if o.type == "manual"))
+            r = apply(find("manual"))
+            if r:
+                return r
+        elif ch in (ord("d"), ord("D")) and entry.is_dir():
+            r = apply(find("descend"))
             if r:
                 return r
         elif ch in (ord("h"), ord("H")):
-            activate(next(o for o in options if o.type == "help"))
+            r = apply(find("help"))
+            if r:
+                return r
         elif ch in (ord("s"), ord("S")):
             return DONE
         elif ch in (ord("i"), ord("I")):
@@ -508,6 +541,27 @@ def run(root: Path, suggesters: list[Suggester], tree: DecisionTree | None,
     return 0
 
 
+def _process_directory(stdscr, directory: Path, suggesters, tree, config,
+                       ignore, run_all) -> str:
+    """Run the decision screen over every entry directly under *directory*.
+
+    Called for the root and, recursively, when the user descends into a folder.
+    Returns QUIT if the user quit, else DONE.
+    """
+    try:
+        entries = sorted(
+            (p for p in directory.iterdir() if p not in ignore),
+            key=lambda p: (not p.is_dir(), p.name.lower()),
+        )
+    except OSError:
+        return DONE
+    for i, entry in enumerate(entries):
+        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
+                        ignore, run_all) == QUIT:
+            return QUIT
+    return DONE
+
+
 def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_all) -> None:
     curses.curs_set(0)
     _init_colors()
@@ -520,14 +574,7 @@ def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_
         addstr(stdscr, curses.LINES - 1, 0, "Press any key to continue...", cp(KEY))
         stdscr.getch()
 
-    entries = sorted(
-        (p for p in root.iterdir() if p not in ignore),
-        key=lambda p: (not p.is_dir(), p.name.lower()),
-    )
-    for i, entry in enumerate(entries):
-        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
-                        ignore, run_all) == QUIT:
-            break
+    _process_directory(stdscr, root, suggesters, tree, config, ignore, run_all)
 
     stdscr.erase()
     addstr(stdscr, 0, 0, "Done. Press any key to exit.", cp(OK) | curses.A_BOLD)
