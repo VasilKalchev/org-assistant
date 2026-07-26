@@ -1,0 +1,6 @@
+# org-assistant runs on the Python standard library alone.
+#
+# Optional: enables the "suggest a deletion" action (moves items to the OS
+# recycle bin). Without it, delete suggestions report that it's missing rather
+# than ever performing a permanent delete.
+Send2Trash>=1.8

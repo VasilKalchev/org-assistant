@@ -44,3 +44,20 @@ def move_entry(src: Path, dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.move(str(src), str(dest))
     return dest
+
+
+def send_to_trash(entry: Path) -> None:
+    """Move *entry* to the OS recycle bin (reversible).
+
+    Uses the optional Send2Trash package so this works across Linux/Windows/macOS
+    without reimplementing per-platform trash logic. Never falls back to a
+    permanent delete: if the package is missing it raises with instructions.
+    """
+    try:
+        from send2trash import send2trash
+    except ImportError as exc:  # optional dependency
+        raise RuntimeError(
+            "deletion needs the 'Send2Trash' package — install it with: "
+            "pip install Send2Trash"
+        ) from exc
+    send2trash(str(entry))

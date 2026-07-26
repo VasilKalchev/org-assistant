@@ -19,7 +19,7 @@ DEFAULT_CONFIG_PATH = _xdg("XDG_CONFIG_HOME", ".config") / "org-assistant" / "co
 @dataclass
 class Config:
     suggesters_dir: Path
-    manual_root: Path
+    base_dir: Path  # root of your organized files: manual-browse start + offered to suggesters
     ignore_file: Path
     decision_tree: Path | None  # "Help me decide" tree file, else None
     source: Path | None  # the config file actually loaded, else None (defaults)
@@ -43,7 +43,7 @@ class Config:
 
         return cls(
             suggesters_dir=resolve(data.get("suggesters_dir"), repo_root / "suggesters"),
-            manual_root=resolve(data.get("manual_root"), Path.home()),
+            base_dir=resolve(data.get("base_dir"), Path.home()),
             ignore_file=resolve(
                 data.get("ignore_file"),
                 _xdg("XDG_STATE_HOME", ".local/state") / "org-assistant" / "ignored.json",

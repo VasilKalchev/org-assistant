@@ -20,6 +20,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"Config file (default: {DEFAULT_CONFIG_PATH}).")
     parser.add_argument("--list-suggesters", action="store_true",
                         help="List loaded suggester scripts and exit.")
+    parser.add_argument("--all-suggesters", action="store_true",
+                        help="Run every suggester even after one is CERTAIN "
+                             "(default: stop at the first certain suggestion).")
     args = parser.parse_args(argv)
 
     root = args.root.expanduser().resolve()
@@ -41,7 +44,8 @@ def main(argv: list[str] | None = None) -> int:
 
     tree, tree_errors = load_tree(config.decision_tree)
     ignore = IgnoreList(config.ignore_file)
-    return ui.run(root, suggesters, tree, config, ignore, load_errors + tree_errors)
+    return ui.run(root, suggesters, tree, config, ignore, load_errors + tree_errors,
+                  run_all=args.all_suggesters)
 
 
 if __name__ == "__main__":

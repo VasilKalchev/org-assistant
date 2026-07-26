@@ -1,15 +1,17 @@
 """Suggest a folder based on the file extension.
 
-Contract (see README): define `suggest(path)` and optionally `HANDLES`.
-This one works on files only.
+Demonstrates:
+  * reading config — `suggest(path, config)` builds destinations under
+    `config.base_dir`;
+  * returning a confidence level.
+
+Contract (see README): define `suggest(path)` or `suggest(path, config)`, and
+optionally `HANDLES`. This one works on files only.
 """
 
 from pathlib import Path
 
 HANDLES = "file"  # "file", "dir", or "both"
-
-# Where organized files should live. Adjust to taste (or read from env).
-BASE = Path.home() / "Sorted"
 
 CATEGORIES = {
     "Images": {".jpg", ".jpeg", ".png", ".gif", ".bmp", ".tiff", ".webp", ".heic"},
@@ -22,10 +24,15 @@ CATEGORIES = {
 }
 
 
-def suggest(path: Path):
+def suggest(path: Path, config):
     ext = path.suffix.lower()
+    base = config.base_dir / "Sorted"
     for category, exts in CATEGORIES.items():
         if ext in exts:
-            # Return a dict with an explicit label. Filename kept unchanged.
-            return {"dir": BASE / category, "label": f"{BASE / category}  (by extension)"}
+            target = base / category
+            return {
+                "dir": target,
+                "label": f"{target}  (by extension)",
+                "confidence": "high",
+            }
     return False

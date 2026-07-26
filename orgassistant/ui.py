@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
-from .actions import IgnoreList, move_entry, unique_destination
+from .actions import IgnoreList, move_entry, send_to_trash, unique_destination
 from .config import Config
 from .decision import Choice, DecisionTree
 from .fileinfo import describe
@@ -253,8 +253,8 @@ class _Option:
 
 def decide_entry(stdscr, entry: Path, index: int, total: int,
                  suggesters: list[Suggester], tree: DecisionTree | None,
-                 config: Config, ignore: IgnoreList) -> str:
-    suggestions, serrors = gather_suggestions(entry, suggesters)
+                 config: Config, ignore: IgnoreList, run_all: bool = False) -> str:
+    suggestions, serrors = gather_suggestions(entry, suggesters, config, run_all)
     details = describe(entry)  # computed once, not per keypress
 
     options = [
@@ -272,9 +272,12 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
     def activate(opt: _Option) -> str | None:
         nonlocal message
         if opt.type == "suggestion":
-            return DONE if _move_to(stdscr, entry, opt.suggestion) else None
+            s = opt.suggestion
+            if s.action == "delete":
+                return DONE if _delete(stdscr, entry) else None
+            return DONE if _move_to(stdscr, entry, s) else None
         if opt.type == "manual":
-            target = browse_for_folder(stdscr, config.manual_root)
+            target = browse_for_folder(stdscr, config.base_dir)
             if target is not None and _move(stdscr, entry, target / entry.name):
                 return DONE
             return None
@@ -309,8 +312,9 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
         if suggestions:
             for i, opt in indexed:
                 if opt.type == "suggestion":
+                    tag = f"[{opt.source} · {opt.suggestion.confidence.name.lower()}]"
                     _draw_option(stdscr, y, w, opt.label, opt.hotkey, i == sel,
-                                 number=opt.number, right=f"[{opt.source}]")
+                                 number=opt.number, right=tag)
                     y += 1
         else:
             addstr(stdscr, y, 3, "(no suggestions from any script)", cp(DIM) | curses.A_DIM)
@@ -384,6 +388,25 @@ def _move(stdscr, entry: Path, dest: Path) -> bool:
         stdscr.getch()
         return False
     addstr(stdscr, h - 2, 0, f"Moved -> {final}", cp(OK))
+    stdscr.clrtoeol()
+    stdscr.refresh()
+    return True
+
+
+def _delete(stdscr, entry: Path) -> bool:
+    """Send *entry* to the OS recycle bin after confirmation. Returns success."""
+    h, _ = stdscr.getmaxyx()
+    if not confirm(stdscr, h - 2, f"Move '{entry.name}' to the recycle bin?"):
+        return False
+    try:
+        send_to_trash(entry)
+    except Exception as exc:  # noqa: BLE001 - missing package or OS error
+        addstr(stdscr, h - 2, 0, f"Delete failed: {exc}", cp(ERR))
+        stdscr.clrtoeol()
+        stdscr.refresh()
+        stdscr.getch()
+        return False
+    addstr(stdscr, h - 2, 0, f"Sent to recycle bin: {entry.name}", cp(OK))
     stdscr.clrtoeol()
     stdscr.refresh()
     return True
@@ -475,16 +498,17 @@ def run_decision(stdscr, entry: Path, details, tree: DecisionTree,
 # --------------------------------------------------------------------------- #
 
 def run(root: Path, suggesters: list[Suggester], tree: DecisionTree | None,
-        config: Config, ignore: IgnoreList, load_errors: list[str]) -> int:
+        config: Config, ignore: IgnoreList, load_errors: list[str],
+        run_all: bool = False) -> int:
     locale.setlocale(locale.LC_ALL, "")  # so non-ASCII glyphs render under curses
     try:
-        curses.wrapper(_main_loop, root, suggesters, tree, config, ignore, load_errors)
+        curses.wrapper(_main_loop, root, suggesters, tree, config, ignore, load_errors, run_all)
     except KeyboardInterrupt:
         return 130
     return 0
 
 
-def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors) -> None:
+def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_all) -> None:
     curses.curs_set(0)
     _init_colors()
 
@@ -501,7 +525,8 @@ def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors) -> N
         key=lambda p: (not p.is_dir(), p.name.lower()),
     )
     for i, entry in enumerate(entries):
-        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config, ignore) == QUIT:
+        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
+                        ignore, run_all) == QUIT:
             break
 
     stdscr.erase()

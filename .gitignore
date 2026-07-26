@@ -1,3 +1,7 @@
 __pycache__/
 *.py[cod]
 .claude/
+
+# Personal/active suggester scripts live here; the tracked reference copies are
+# in suggesters_examples/.
+/suggesters/

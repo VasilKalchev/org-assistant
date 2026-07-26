@@ -11,8 +11,10 @@
 # Default: the "suggesters" folder next to organize.py.
 suggesters_dir = "suggesters"
 
-# Folder where manual browsing starts when you press [m].
-manual_root = "~/"
+# Root of your organized files. Used as the starting folder for manual browsing
+# ([m]) and passed to suggesters that accept a config argument (see README) so
+# they can build destinations relative to it.
+base_dir = "~/"
 
 # Where the ignore list is stored (JSON).
 # Default: $XDG_STATE_HOME/org-assistant/ignored.json (~/.local/state/...).

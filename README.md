@@ -19,6 +19,10 @@ can offer their own preview/open popup.
 
 - Python 3.11+ (uses `tomllib`; developed against 3.14).
 - A terminal with `curses` — part of the standard library on Linux/macOS.
+- Optional: [`Send2Trash`](https://pypi.org/project/Send2Trash/) (`pip install
+  Send2Trash`, or `pip install -r requirements.txt`) — needed only for suggested
+  **deletions**, which move items to the OS recycle bin. Without it, delete
+  suggestions report that it's missing rather than deleting anything.
 
 ## Layout
 
@@ -27,21 +31,26 @@ organize.py            CLI entry point (argument parsing)
 orgassistant/
     config.py          load configuration
     suggesters.py      load suggester scripts and gather suggestions
-    actions.py         ignore list + moving entries
+    decision.py        the "Help me decide" tree
+    fileinfo.py        per-entry details + preview
+    actions.py         ignore list, moving entries, recycle-bin deletion
     ui.py              the curses interface
-suggesters/            the suggester scripts themselves
+suggesters/            your active suggester scripts
+suggesters_examples/   reference examples (copy into suggesters/ to use)
 ```
 
 ## Usage
 
 ```bash
-python organize.py ROOT [--config PATH] [--list-suggesters]
+python organize.py ROOT [--config PATH] [--list-suggesters] [--all-suggesters]
 ```
 
 - `ROOT` — the inbox directory. Only entries **directly under** it are processed
   (no recursion into subfolders).
 - `--config PATH` — config file (default `~/.config/org-assistant/config.toml`).
 - `--list-suggesters` — print the loaded suggester scripts and exit.
+- `--all-suggesters` — run every suggester even after one reports `CERTAIN`
+  confidence (by default, a certain suggestion stops the rest — see below).
 
 ### Keys
 
@@ -55,7 +64,7 @@ list you move through with the arrow keys; each also has a quick-pick key
 | `Enter` | activate the highlighted option |
 | `1`–`9` | quick-pick a suggestion by number |
 | `m` | choose a target folder manually |
-| `h` | "Help me decide" (placeholder — not implemented yet) |
+| `h` | "Help me decide" — walk a decision tree (see below) |
 | `s` | skip (this run only) |
 | `i` | ignore (remember forever) |
 | `q` | quit |
@@ -82,7 +91,7 @@ Relative paths resolve relative to the config file; `~` expands to home.
 | Key | Meaning | Default |
 |-----|---------|---------|
 | `suggesters_dir` | folder of suggester scripts | `suggesters/` next to `organize.py` |
-| `manual_root` | where `[m]` browsing starts | `~/` |
+| `base_dir` | root of your organized files: where `[m]` browsing starts, and offered to suggesters | `~/` |
 | `ignore_file` | JSON store for ignored paths | `~/.local/state/org-assistant/ignored.json` |
 | `decision_tree` | "Help me decide" tree file | `decision_tree.toml` next to the config |
 
@@ -102,6 +111,17 @@ def suggest(path: Path):
     ...
 ```
 
+To read configuration, declare a second parameter — it receives the `Config`
+object, so you can build destinations relative to `base_dir`:
+
+```python
+def suggest(path, config):
+    return {"dir": config.base_dir / "Invoices", "confidence": "high"}
+```
+
+One-argument suggesters keep working unchanged; the config is passed only when the
+function accepts it.
+
 ### Return value
 
 Return **one** of the following, or a **list** of them for multiple suggestions:
@@ -111,7 +131,10 @@ Return **one** of the following, or a **list** of them for multiple suggestions:
 | `False` / `None` | no suggestion from this script |
 | `"~/Docs"` (str) | target directory; original filename kept |
 | `(dir, name)` (tuple) | target directory **and** new filename |
-| `{"dir": ..., "name": ..., "label": ...}` | full control; `name` and `label` optional |
+| `{"dir": ..., "name": ..., "label": ...}` | a move; `name` and `label` optional |
+| `{"delete": True, "label": ...}` | a **deletion** (moves to the OS recycle bin); `label` optional |
+
+Any dict may also carry `"confidence"` (see below).
 
 Notes:
 
@@ -119,9 +142,28 @@ Notes:
 - `label` is what the user sees in the list; if omitted it's derived from the path.
 - Paths may use `~` and are expanded. Relative paths are allowed but absolute is
   clearer.
-- Duplicate `(dir, name)` suggestions across scripts are de-duplicated.
+- Duplicate suggestions (same action/target/name) across scripts are de-duplicated.
 - Exceptions in a suggester are caught and shown as an error — one bad script
   won't crash the app.
+
+### Confidence levels
+
+A dict suggestion may include `"confidence"` — a level name (`"low"`, `"medium"`,
+`"high"`, `"certain"`), the matching integer `1`–`4`, or the `Confidence` enum
+from `orgassistant.suggesters`. It defaults to `"medium"`.
+
+- Suggestions are presented **sorted by confidence**, highest first.
+- `"certain"` is special: it means the suggester is sure, so the remaining
+  suggesters are **not run**. Pass `--all-suggesters` to run them anyway.
+
+The confidence is shown next to each suggestion, e.g. `[by_extension · high]`.
+
+### Deletions
+
+Return `{"delete": True}` (optionally with a `"label"` and `"confidence"`) to
+suggest sending the entry to the OS recycle bin. Accepting it asks for
+confirmation, then uses `Send2Trash` (see Requirements). Nothing is ever
+permanently deleted by org-assistant.
 
 ## "Help me decide" (the decision tree)
 
@@ -160,6 +202,6 @@ Navigate with numbers/arrows, `Enter` to choose, `Backspace` to go up a question
 `Esc` to cancel. If the file is missing or invalid, the option reports it instead
 of running; validation errors are shown on the startup screen.
 
-See `suggesters/10_by_extension.py` (files, single suggestion) and
-`suggesters/20_dated_media.py` (files+dirs, multiple suggestions, rename) for
-working examples.
+See the `suggesters_examples/` folder for working examples — `10_by_extension.py`
+(config-relative destinations + confidence) and `20_dated_media.py` (files+dirs,
+multiple suggestions, rename). Copy them into `suggesters/` to enable them.
