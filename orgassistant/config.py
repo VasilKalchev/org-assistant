@@ -22,6 +22,7 @@ class Config:
     base_dir: Path  # root of your organized files: manual-browse start + offered to suggesters
     ignore_file: Path
     decision_tree: Path | None  # "Help me decide" tree file, else None
+    colors: dict  # optional [colors] overrides: role -> "fg[ on bg]" (parsed by the UI)
     source: Path | None  # the config file actually loaded, else None (defaults)
 
     @classmethod
@@ -52,5 +53,6 @@ class Config:
                 data.get("decision_tree"),
                 (path.parent / "decision_tree.toml") if path.is_file() else None,
             ),
+            colors=data.get("colors") or {},
             source=path if path.is_file() else None,
         )

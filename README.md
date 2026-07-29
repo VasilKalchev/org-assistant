@@ -40,7 +40,20 @@ orgassistant/
     ui.py              the curses interface
 suggesters/            your active suggester scripts
 suggesters_examples/   reference examples (copy into suggesters/ to use)
+tests/                 unittest suite (see Tests)
 ```
+
+## Tests
+
+The suite uses the standard-library `unittest` — no dependencies. From the repo
+root:
+
+```bash
+python -m unittest discover -s tests -t .
+```
+
+The UI-helper tests need `curses` and are skipped where it isn't available (e.g.
+Windows without `windows-curses`); everything else runs anywhere.
 
 ## Usage
 
@@ -70,12 +83,15 @@ list you move through with the arrow keys; each also has a quick-pick key
 | `d` | descend into the folder and organize its contents (directories only) |
 | `h` | "Help me decide" — walk a decision tree (see below) |
 | `s` | skip (this run only) |
+| `Del` | delete — move the file/folder to the OS recycle bin (confirmed) |
+| `Backspace` | ascend — stop and go back up (only while inside a descended folder) |
 | `i` | ignore (remember forever) |
 | `q` | quit |
 
 Descending processes each item inside the folder with the same screen (nesting as
-deep as you go); when you finish, you return to the folder's screen — now showing
-its updated contents — so you can move, skip, or ignore the folder itself.
+deep as you go). Press `Backspace` to ascend back up without stepping through the
+rest of the items; when a folder's listing ends you return to that folder's own
+screen — now showing its updated contents — so you can move, skip, or ignore it.
 
 Manual folder browser:
 
@@ -102,6 +118,7 @@ Relative paths resolve relative to the config file; `~` expands to home.
 | `base_dir` | root of your organized files: where `[m]` browsing starts, and offered to suggesters | `~/` |
 | `ignore_file` | JSON store for ignored paths | `~/.local/state/org-assistant/ignored.json` |
 | `decision_tree` | "Help me decide" tree file | `decision_tree.toml` next to the config |
+| `[colors]` | optional per-role colour overrides (`fg` or `fg on bg`) | see `config.toml.example` |
 
 ## Writing a suggester script
 

@@ -15,35 +15,61 @@ from .decision import Choice, DecisionTree
 from .fileinfo import describe
 from .suggesters import Suggester, Suggestion, gather_suggestions
 
-# Colour pairs.
+# Colour-pair ids, and the config role name each maps to.
 TITLE, SEL, KEY, DIM, ERR, OK, ACCENT, BAR = range(1, 9)
+_ROLE_IDS = {
+    "title": TITLE, "selected": SEL, "key": KEY, "dim": DIM,
+    "error": ERR, "ok": OK, "accent": ACCENT, "bar": BAR,
+}
 
-_COLORS = {
-    TITLE: (curses.COLOR_CYAN, -1),
-    KEY: (curses.COLOR_YELLOW, -1),
-    DIM: (curses.COLOR_WHITE, -1),
-    ERR: (curses.COLOR_RED, -1),
-    OK: (curses.COLOR_GREEN, -1),
-    ACCENT: (curses.COLOR_MAGENTA, -1),
-    BAR: (curses.COLOR_WHITE, curses.COLOR_BLUE),
+# Default palette (role -> "fg[ on bg]"). Override any of these from a [colors]
+# table in the config file. "default" means the terminal's own fg/bg.
+_DEFAULT_PALETTE = {
+    "title": "cyan",
+    "selected": "black on blue",
+    "key": "yellow",
+    "dim": "white",
+    "error": "red",
+    "ok": "green",
+    "accent": "magenta",
+    "bar": "black on cyan",
+}
+
+_COLOR_NAMES = {
+    "default": -1,
+    "black": curses.COLOR_BLACK, "red": curses.COLOR_RED, "green": curses.COLOR_GREEN,
+    "yellow": curses.COLOR_YELLOW, "blue": curses.COLOR_BLUE, "magenta": curses.COLOR_MAGENTA,
+    "cyan": curses.COLOR_CYAN, "white": curses.COLOR_WHITE,
 }
 
 # Actions returned by the per-entry screen. REFRESH is internal (re-read the
 # entry after descending into a folder) and never returned to the caller.
-QUIT, DONE, REFRESH = "quit", "done", "refresh"
+QUIT, DONE, REFRESH, ASCEND = "quit", "done", "refresh", "ascend"
 
 
 # --------------------------------------------------------------------------- #
 # Small helpers
 # --------------------------------------------------------------------------- #
 
-def _init_colors() -> None:
+def _parse_color(spec: str) -> tuple[int, int]:
+    """Parse a "fg" or "fg on bg" spec into a (fg, bg) pair. Unknowns -> default."""
+    parts = str(spec).lower().split(" on ")
+    fg = _COLOR_NAMES.get(parts[0].strip(), curses.COLOR_WHITE)
+    bg = _COLOR_NAMES.get(parts[1].strip(), -1) if len(parts) > 1 else -1
+    return fg, bg
+
+
+def _init_colors(overrides: dict | None = None) -> None:
+    palette = dict(_DEFAULT_PALETTE)
+    for role, spec in (overrides or {}).items():
+        if role.lower() in _ROLE_IDS:
+            palette[role.lower()] = spec
     try:
         curses.start_color()
         curses.use_default_colors()
-        for pair, (fg, bg) in _COLORS.items():
-            curses.init_pair(pair, fg, bg)
-        curses.init_pair(SEL, curses.COLOR_BLACK, curses.COLOR_CYAN)
+        for role, pair_id in _ROLE_IDS.items():
+            fg, bg = _parse_color(palette[role])
+            curses.init_pair(pair_id, fg, bg)
     except curses.error:
         pass
 
@@ -225,16 +251,26 @@ def _draw_option(stdscr, y: int, w: int, label: str, hotkey: str, selected: bool
         addstr(stdscr, y, w - len(right) - 2, right, base if selected else cp(DIM) | curses.A_DIM)
 
 
-def _draw_legend(stdscr, y: int, w: int) -> None:
+def _draw_legend(stdscr, y: int, w: int, can_ascend: bool = False) -> None:
     base = cp(KEY)
     accent = cp(ACCENT) | curses.A_BOLD | curses.A_UNDERLINE
     x = 1
-    for lit in (" ↑/↓ move", " · Enter accept", " · "):
-        addstr(stdscr, y, x, lit, base)
-        x += len(lit)
+
+    def seg(text: str, attr: int = base) -> None:
+        nonlocal x
+        addstr(stdscr, y, x, text, attr)
+        x += len(text)
+
+    seg(" ↑/↓ move · Enter accept · ")
+    seg("Del", accent)
+    seg(" delete")
+    if can_ascend:
+        seg(" · ")
+        seg("Backspace", accent)
+        seg(" up")
+    seg(" · ")
     x = _addhl(stdscr, y, x, "ignore", "i", base, accent)
-    addstr(stdscr, y, x, " · ", base)
-    x += 3
+    seg(" · ")
     _addhl(stdscr, y, x, "quit", "q", base, accent)
 
 
@@ -254,7 +290,8 @@ class _Option:
 
 def decide_entry(stdscr, entry: Path, index: int, total: int,
                  suggesters: list[Suggester], tree: DecisionTree | None,
-                 config: Config, ignore: IgnoreList, run_all: bool = False) -> str:
+                 config: Config, ignore: IgnoreList, run_all: bool = False,
+                 can_ascend: bool = False) -> str:
     sel = 0
     message = ""
 
@@ -291,9 +328,9 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             return None
         if opt.type == "descend":
             if _process_directory(stdscr, entry, suggesters, tree, config,
-                                  ignore, run_all) == QUIT:
+                                  ignore, run_all, can_ascend=True) == QUIT:
                 return QUIT
-            return REFRESH  # organized its contents; refresh this screen
+            return REFRESH  # organized its contents (or ascended); refresh this screen
         if opt.type == "skip":
             return DONE
         if opt.type == "help":
@@ -362,7 +399,7 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
 
         if message:
             addstr(stdscr, h - 2, 1, message, cp(ERR))
-        _draw_legend(stdscr, h - 1, w)
+        _draw_legend(stdscr, h - 1, w, can_ascend)
         stdscr.refresh()
 
         ch = stdscr.getch()
@@ -392,6 +429,11 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             r = apply(find("help"))
             if r:
                 return r
+        elif ch == curses.KEY_DC:  # Del -> recycle bin (legend-only)
+            if _delete(stdscr, entry):
+                return DONE
+        elif ch in (curses.KEY_BACKSPACE, 127, 8) and can_ascend:
+            return ASCEND
         elif ch in (ord("s"), ord("S")):
             return DONE
         elif ch in (ord("i"), ord("I")):
@@ -542,11 +584,12 @@ def run(root: Path, suggesters: list[Suggester], tree: DecisionTree | None,
 
 
 def _process_directory(stdscr, directory: Path, suggesters, tree, config,
-                       ignore, run_all) -> str:
+                       ignore, run_all, can_ascend: bool = False) -> str:
     """Run the decision screen over every entry directly under *directory*.
 
     Called for the root and, recursively, when the user descends into a folder.
-    Returns QUIT if the user quit, else DONE.
+    *can_ascend* enables Backspace to stop this listing early (used for descended
+    folders, not the root). Returns QUIT if the user quit, else DONE.
     """
     try:
         entries = sorted(
@@ -556,15 +599,18 @@ def _process_directory(stdscr, directory: Path, suggesters, tree, config,
     except OSError:
         return DONE
     for i, entry in enumerate(entries):
-        if decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
-                        ignore, run_all) == QUIT:
+        result = decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
+                              ignore, run_all, can_ascend)
+        if result == QUIT:
             return QUIT
+        if result == ASCEND:  # user backed out of this folder — hand back to caller
+            return DONE
     return DONE
 
 
 def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_all) -> None:
     curses.curs_set(0)
-    _init_colors()
+    _init_colors(config.colors)
 
     if load_errors:
         stdscr.erase()
