@@ -7,3 +7,4 @@ __pycache__/
 /cfgs/*
 !/cfgs/example
 cfgs/example/ignored.json   # never commit runtime state, even in the example
+cfgs/example/logs/          # action logs are runtime state too

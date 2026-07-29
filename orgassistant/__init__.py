@@ -1,3 +1,3 @@
 """org-assistant: interactively organize files/folders out of an inbox."""
 
-__version__ = "0.7"
+__version__ = "0.8"

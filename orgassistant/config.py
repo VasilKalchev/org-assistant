@@ -26,6 +26,7 @@ class Config:
     base_dir: Path  # root of your organized files: manual-browse start + offered to suggesters
     ignore_file: Path
     decision_tree: Path | None  # "Help me decide" tree file, else None
+    logs_dir: Path  # action logs live here (manual.jsonl / suggester.jsonl)
     colors: dict  # optional [colors] overrides: role -> "fg[ on bg]" (parsed by the UI)
     source: Path  # the config folder in use
 
@@ -53,6 +54,7 @@ class Config:
             base_dir=base_dir,
             ignore_file=folder / "ignored.json",
             decision_tree=decision_tree if decision_tree.is_file() else None,
+            logs_dir=folder / "logs",
             colors=data.get("colors") or {},
             source=folder,
         )

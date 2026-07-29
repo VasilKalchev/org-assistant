@@ -44,6 +44,7 @@ cfgs/
         decision_tree.toml the "Help me decide" tree
         suggesters/        suggester scripts
         ignored.json       ignore list (created at runtime)
+        logs/              action logs (created at runtime)
     default/           your own setup, loaded when no --config-folder is given (git-ignored)
 tests/                 unittest suite (see Tests)
 ```
@@ -63,14 +64,16 @@ Windows without `windows-curses`); everything else runs anywhere.
 ## Usage
 
 ```bash
-python org-assistant.py ROOT [-cf FOLDER] [-ls] [-ic]
+python org-assistant.py [ROOT] [-cf FOLDER] [-ls] [-sm] [-ic]
 ```
 
 - `ROOT` — the inbox directory. Only entries **directly under** it are processed
-  (no recursion into subfolders).
+  (no recursion into subfolders). Required to organize; omit it for `-ls` / `-sm`.
 - `--config-folder`, `-cf FOLDER` — the config folder to use. Defaults to
   `cfgs/default` (see Configuration).
 - `--list-suggesters`, `-ls` — print the loaded suggester scripts and exit.
+- `--summary`, `-sm` — print a summary of your manual actions (from the logs) and
+  exit (see Action logs).
 - `--ignore-certain`, `-ic` — ignore the `CERTAIN` short-circuit and run every
   suggester even after one is certain (by default a certain suggestion stops the
   rest — see below).
@@ -124,6 +127,7 @@ config.toml          settings (base_dir + [colors])
 decision_tree.toml   the "Help me decide" tree (optional; omit to disable)
 suggesters/          the suggester scripts for this setup
 ignored.json         the ignore list (created at runtime)
+logs/                action logs (created at runtime)
 ```
 
 `cfgs/example/` is the tracked reference. To get started, copy it to `cfgs/default`
@@ -150,6 +154,30 @@ Only `cfgs/example` is tracked in git; `cfgs/default` and any others are yours
 |-----|---------|---------|
 | `base_dir` | root of your organized files: where `[m]` browsing starts, and offered to suggesters | `~/` |
 | `[colors]` | optional per-role colour overrides (`fg` or `fg on bg`) | the built-in palette |
+
+## Action logs
+
+Every move and deletion is logged (as [JSON Lines](https://jsonlines.org/)) under
+the active config folder's `logs/`, split by who decided:
+
+- `logs/manual.jsonl` — what **you** sorted by hand: "choose a folder manually" and
+  "Help me decide" moves.
+- `logs/suggester.jsonl` — moves and deletions accepted from suggester scripts.
+
+Each line records the time, action (`move`/`delete`), `via`
+(`manual` / `help` / `suggester:<name>`), the source path and name, and (for moves)
+the destination. Logs are per-config runtime state and are git-ignored.
+
+Reviewing the manual log is the point: it shows what you keep sorting by hand, so
+recurring patterns can become new suggester scripts. Get a grouped overview with:
+
+```bash
+python org-assistant.py -sm            # or: -sm -cf cfgs/<name>
+```
+
+which prints your manual moves grouped by destination folder (with example
+filenames), most frequent first — e.g. "12 → ~/Docs/Invoices  e.g. inv_jan.pdf, …"
+tells you a "invoices go here" suggester is worth writing.
 
 ## Writing a suggester script
 

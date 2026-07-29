@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import __version__
+from .actionlog import ActionLog
 from .actions import IgnoreList, move_entry, send_to_trash, unique_destination
 from .config import Config
 from .decision import Choice, DecisionTree
@@ -290,8 +291,8 @@ class _Option:
 
 def decide_entry(stdscr, entry: Path, index: int, total: int,
                  suggesters: list[Suggester], tree: DecisionTree | None,
-                 config: Config, ignore: IgnoreList, run_all: bool = False,
-                 can_ascend: bool = False) -> str:
+                 config: Config, ignore: IgnoreList, log: ActionLog,
+                 run_all: bool = False, can_ascend: bool = False) -> str:
     sel = 0
     message = ""
 
@@ -319,16 +320,27 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
         if opt.type == "suggestion":
             s = opt.suggestion
             if s.action == "delete":
-                return DONE if _delete(stdscr, entry) else None
-            return DONE if _move_to(stdscr, entry, s) else None
+                if _delete(stdscr, entry):
+                    log.record_delete(f"suggester:{s.source}", entry)
+                    return DONE
+                return None
+            final = _move_to(stdscr, entry, s)
+            if final:
+                log.record_move(f"suggester:{s.source}", entry, final,
+                                confidence=s.confidence.name.lower())
+                return DONE
+            return None
         if opt.type == "manual":
             target = browse_for_folder(stdscr, config.base_dir)
-            if target is not None and _move(stdscr, entry, target / entry.name):
-                return DONE
+            if target is not None:
+                final = _move(stdscr, entry, target / entry.name)
+                if final:
+                    log.record_move("manual", entry, final)
+                    return DONE
             return None
         if opt.type == "descend":
             if _process_directory(stdscr, entry, suggesters, tree, config,
-                                  ignore, run_all, can_ascend=True) == QUIT:
+                                  ignore, log, run_all, can_ascend=True) == QUIT:
                 return QUIT
             return REFRESH  # organized its contents (or ascended); refresh this screen
         if opt.type == "skip":
@@ -337,7 +349,7 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             if tree is None:
                 message = "No decision tree configured — set decision_tree in your config"
                 return None
-            return run_decision(stdscr, entry, details, tree, config)
+            return run_decision(stdscr, entry, details, tree, config, log)
         return None
 
     def apply(opt: _Option) -> str | None:
@@ -443,16 +455,16 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             return QUIT
 
 
-def _move_to(stdscr, entry: Path, suggestion: Suggestion) -> bool:
+def _move_to(stdscr, entry: Path, suggestion: Suggestion) -> Path | None:
     return _move(stdscr, entry, suggestion.target_path)
 
 
-def _move(stdscr, entry: Path, dest: Path) -> bool:
-    """Move *entry* to *dest*, handling collisions. Returns success."""
+def _move(stdscr, entry: Path, dest: Path) -> Path | None:
+    """Move *entry* to *dest*, handling collisions. Returns the final path or None."""
     h, _ = stdscr.getmaxyx()
     if dest.exists():
         if not confirm(stdscr, h - 2, f"'{dest}' exists. Move alongside as a renamed copy?"):
-            return False
+            return None
         dest = unique_destination(dest)
     try:
         final = move_entry(entry, dest)
@@ -461,11 +473,11 @@ def _move(stdscr, entry: Path, dest: Path) -> bool:
         stdscr.clrtoeol()
         stdscr.refresh()
         stdscr.getch()
-        return False
+        return None
     addstr(stdscr, h - 2, 0, f"Moved -> {final}", cp(OK))
     stdscr.clrtoeol()
     stdscr.refresh()
-    return True
+    return final
 
 
 def _delete(stdscr, entry: Path) -> bool:
@@ -500,7 +512,7 @@ def _nearest_existing(path: Path) -> Path:
 
 
 def run_decision(stdscr, entry: Path, details, tree: DecisionTree,
-                 config: Config) -> str | None:
+                 config: Config, log: ActionLog) -> str | None:
     """Walk the tree by asking questions. Returns DONE after a move, else None."""
     stack: list[str] = []       # visited node ids, for Back
     current = tree.root
@@ -514,8 +526,11 @@ def run_decision(stdscr, entry: Path, details, tree: DecisionTree,
             return None
         start = _nearest_existing(choice.target)   # leaf: hand off to the browser
         target = browse_for_folder(stdscr, start)
-        if target is not None and _move(stdscr, entry, target / entry.name):
-            return DONE
+        if target is not None:
+            final = _move(stdscr, entry, target / entry.name)
+            if final:
+                log.record_move("help", entry, final)
+                return DONE
         return None
 
     while True:
@@ -573,18 +588,19 @@ def run_decision(stdscr, entry: Path, details, tree: DecisionTree,
 # --------------------------------------------------------------------------- #
 
 def run(root: Path, suggesters: list[Suggester], tree: DecisionTree | None,
-        config: Config, ignore: IgnoreList, load_errors: list[str],
+        config: Config, ignore: IgnoreList, log: ActionLog, load_errors: list[str],
         run_all: bool = False) -> int:
     locale.setlocale(locale.LC_ALL, "")  # so non-ASCII glyphs render under curses
     try:
-        curses.wrapper(_main_loop, root, suggesters, tree, config, ignore, load_errors, run_all)
+        curses.wrapper(_main_loop, root, suggesters, tree, config, ignore, log,
+                       load_errors, run_all)
     except KeyboardInterrupt:
         return 130
     return 0
 
 
 def _process_directory(stdscr, directory: Path, suggesters, tree, config,
-                       ignore, run_all, can_ascend: bool = False) -> str:
+                       ignore, log, run_all, can_ascend: bool = False) -> str:
     """Run the decision screen over every entry directly under *directory*.
 
     Called for the root and, recursively, when the user descends into a folder.
@@ -600,7 +616,7 @@ def _process_directory(stdscr, directory: Path, suggesters, tree, config,
         return DONE
     for i, entry in enumerate(entries):
         result = decide_entry(stdscr, entry, i, len(entries), suggesters, tree, config,
-                              ignore, run_all, can_ascend)
+                              ignore, log, run_all, can_ascend)
         if result == QUIT:
             return QUIT
         if result == ASCEND:  # user backed out of this folder — hand back to caller
@@ -608,7 +624,7 @@ def _process_directory(stdscr, directory: Path, suggesters, tree, config,
     return DONE
 
 
-def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_all) -> None:
+def _main_loop(stdscr, root, suggesters, tree, config, ignore, log, load_errors, run_all) -> None:
     curses.curs_set(0)
     _init_colors(config.colors)
 
@@ -620,7 +636,7 @@ def _main_loop(stdscr, root, suggesters, tree, config, ignore, load_errors, run_
         addstr(stdscr, curses.LINES - 1, 0, "Press any key to continue...", cp(KEY))
         stdscr.getch()
 
-    _process_directory(stdscr, root, suggesters, tree, config, ignore, run_all)
+    _process_directory(stdscr, root, suggesters, tree, config, ignore, log, run_all)
 
     stdscr.erase()
     addstr(stdscr, 0, 0, "Done. Press any key to exit.", cp(OK) | curses.A_BOLD)

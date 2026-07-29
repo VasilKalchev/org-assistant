@@ -19,6 +19,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(cfg.source, self.folder)
         self.assertEqual(cfg.suggesters_dir, self.folder / "suggesters")
         self.assertEqual(cfg.ignore_file, self.folder / "ignored.json")
+        self.assertEqual(cfg.logs_dir, self.folder / "logs")
 
     def test_decision_tree_present_iff_file(self):
         self.assertIsNone(Config.load(self.folder).decision_tree)
