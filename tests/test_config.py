@@ -1,43 +1,46 @@
-"""Tests for orgassistant.config (path resolution, colors, source)."""
+"""Tests for orgassistant.config (config-folder resolution, colors, source)."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from orgassistant.config import Config
+from orgassistant.config import DEFAULT_CONFIG_DIR, Config
 
 
 class ConfigTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.cfg = self.tmp / "config.toml"
+        self.folder = Path(tempfile.mkdtemp())
 
-    def test_source_present_and_absent(self):
-        self.cfg.write_text('base_dir = "~/x"\n')
-        self.assertEqual(Config.load(self.cfg).source, self.cfg)
-        self.assertIsNone(Config.load(self.tmp / "missing.toml").source)
+    def _write_config(self, text: str) -> None:
+        (self.folder / "config.toml").write_text(text)
+
+    def test_derived_paths(self):
+        cfg = Config.load(self.folder)
+        self.assertEqual(cfg.source, self.folder)
+        self.assertEqual(cfg.suggesters_dir, self.folder / "suggesters")
+        self.assertEqual(cfg.ignore_file, self.folder / "ignored.json")
+
+    def test_decision_tree_present_iff_file(self):
+        self.assertIsNone(Config.load(self.folder).decision_tree)
+        (self.folder / "decision_tree.toml").write_text('root="a"\n')
+        self.assertEqual(Config.load(self.folder).decision_tree, self.folder / "decision_tree.toml")
 
     def test_base_dir_default_and_override(self):
-        self.cfg.write_text("")
-        self.assertEqual(Config.load(self.cfg).base_dir, Path.home())
-        self.cfg.write_text('base_dir = "library"\n')  # relative -> resolved vs config dir
-        self.assertEqual(Config.load(self.cfg).base_dir, self.tmp / "library")
-
-    def test_decision_tree_resolution(self):
-        self.cfg.write_text("")
-        self.assertEqual(Config.load(self.cfg).decision_tree, self.tmp / "decision_tree.toml")
-        self.assertIsNone(Config.load(self.tmp / "missing.toml").decision_tree)
-        self.cfg.write_text('decision_tree = "trees/mine.toml"\n')
-        self.assertEqual(Config.load(self.cfg).decision_tree, self.tmp / "trees" / "mine.toml")
+        self.assertEqual(Config.load(self.folder).base_dir, Path.home())
+        self._write_config('base_dir = "library"\n')  # relative -> resolved vs folder
+        self.assertEqual(Config.load(self.folder).base_dir, self.folder / "library")
 
     def test_colors(self):
-        self.cfg.write_text("")
-        self.assertEqual(Config.load(self.cfg).colors, {})
-        self.cfg.write_text('[colors]\naccent = "cyan"\nbar = "white on blue"\n')
+        self.assertEqual(Config.load(self.folder).colors, {})
+        self._write_config('[colors]\naccent = "cyan"\nbar = "white on blue"\n')
         self.assertEqual(
-            Config.load(self.cfg).colors,
+            Config.load(self.folder).colors,
             {"accent": "cyan", "bar": "white on blue"},
         )
+
+    def test_default_folder(self):
+        self.assertEqual(Config.load().source, DEFAULT_CONFIG_DIR)
+        self.assertEqual(Config.load().suggesters_dir, DEFAULT_CONFIG_DIR / "suggesters")
 
 
 if __name__ == "__main__":

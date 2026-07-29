@@ -30,7 +30,7 @@ can offer their own preview/open popup.
 ## Layout
 
 ```
-organize.py            CLI entry point (argument parsing)
+org-assistant.py       CLI entry point (argument parsing)
 orgassistant/
     config.py          load configuration
     suggesters.py      load suggester scripts and gather suggestions
@@ -38,8 +38,13 @@ orgassistant/
     fileinfo.py        per-entry details + preview
     actions.py         ignore list, moving entries, recycle-bin deletion
     ui.py              the curses interface
-suggesters/            your active suggester scripts
-suggesters_examples/   reference examples (copy into suggesters/ to use)
+cfgs/
+    example/           tracked reference setup — copy to cfgs/default (or cfgs/<name>)
+        config.toml        settings (base_dir + colours)
+        decision_tree.toml the "Help me decide" tree
+        suggesters/        suggester scripts
+        ignored.json       ignore list (created at runtime)
+    default/           your own setup, loaded when no --config-folder is given (git-ignored)
 tests/                 unittest suite (see Tests)
 ```
 
@@ -58,15 +63,17 @@ Windows without `windows-curses`); everything else runs anywhere.
 ## Usage
 
 ```bash
-python organize.py ROOT [--config PATH] [--list-suggesters] [--all-suggesters]
+python org-assistant.py ROOT [-cf FOLDER] [-ls] [-ic]
 ```
 
 - `ROOT` — the inbox directory. Only entries **directly under** it are processed
   (no recursion into subfolders).
-- `--config PATH` — config file (default `~/.config/org-assistant/config.toml`).
-- `--list-suggesters` — print the loaded suggester scripts and exit.
-- `--all-suggesters` — run every suggester even after one reports `CERTAIN`
-  confidence (by default, a certain suggestion stops the rest — see below).
+- `--config-folder`, `-cf FOLDER` — the config folder to use. Defaults to
+  `cfgs/default` (see Configuration).
+- `--list-suggesters`, `-ls` — print the loaded suggester scripts and exit.
+- `--ignore-certain`, `-ic` — ignore the `CERTAIN` short-circuit and run every
+  suggester even after one is certain (by default a certain suggestion stops the
+  rest — see below).
 
 ### Keys
 
@@ -109,22 +116,47 @@ item gets a ` (n)` suffix).
 
 ## Configuration
 
-Copy `config.toml.example` to `~/.config/org-assistant/config.toml` and edit.
-Relative paths resolve relative to the config file; `~` expands to home.
+Everything for one setup lives in a **config folder** — nothing is written to
+`~/.config` or `~/.local`. A folder contains:
+
+```
+config.toml          settings (base_dir + [colors])
+decision_tree.toml   the "Help me decide" tree (optional; omit to disable)
+suggesters/          the suggester scripts for this setup
+ignored.json         the ignore list (created at runtime)
+```
+
+`cfgs/example/` is the tracked reference. To get started, copy it to `cfgs/default`
+— the folder the app loads when you don't pass `-cf`:
+
+```bash
+cp -r cfgs/example cfgs/default
+python org-assistant.py ~/inbox          # uses cfgs/default
+```
+
+For more inboxes, make more folders and select one explicitly:
+
+```bash
+cp -r cfgs/example cfgs/work
+python org-assistant.py ~/work-inbox -cf cfgs/work
+```
+
+Only `cfgs/example` is tracked in git; `cfgs/default` and any others are yours
+(git-ignored), so your setups and ignore lists never end up in the repo.
+
+`config.toml` holds just two things (see `cfgs/example/config.toml`):
 
 | Key | Meaning | Default |
 |-----|---------|---------|
-| `suggesters_dir` | folder of suggester scripts | `suggesters/` next to `organize.py` |
 | `base_dir` | root of your organized files: where `[m]` browsing starts, and offered to suggesters | `~/` |
-| `ignore_file` | JSON store for ignored paths | `~/.local/state/org-assistant/ignored.json` |
-| `decision_tree` | "Help me decide" tree file | `decision_tree.toml` next to the config |
-| `[colors]` | optional per-role colour overrides (`fg` or `fg on bg`) | see `config.toml.example` |
+| `[colors]` | optional per-role colour overrides (`fg` or `fg on bg`) | the built-in palette |
 
 ## Writing a suggester script
 
-Suggesters live in `suggesters_dir`. Each is a `.py` file (names starting with `_`
-are skipped) that defines a `suggest(path)` function and, optionally, a `HANDLES`
-attribute. Every entry is passed to every applicable suggester.
+Suggesters live in the config folder's `suggesters/` directory. Each is a `.py`
+file (names starting with `_` are skipped) that defines a `suggest(path)` function
+and, optionally, a `HANDLES` attribute. Every entry is passed to every applicable
+suggester.
 
 ```python
 from pathlib import Path
@@ -179,7 +211,7 @@ from `orgassistant.suggesters`. It defaults to `"medium"`.
 
 - Suggestions are presented **sorted by confidence**, highest first.
 - `"certain"` is special: it means the suggester is sure, so the remaining
-  suggesters are **not run**. Pass `--all-suggesters` to run them anyway.
+  suggesters are **not run**. Pass `--ignore-certain` / `-ic` to run them anyway.
 
 The confidence is shown next to each suggestion, e.g. `[by_extension · high]`.
 
@@ -193,8 +225,9 @@ permanently deleted by org-assistant.
 ## "Help me decide" (the decision tree)
 
 Where suggesters guess automatically, the `h` option walks you through questions
-you define, then hands off to the folder browser. It's driven by a TOML file (see
-`decision_tree.toml.example`) pointed to by the `decision_tree` config key.
+you define, then hands off to the folder browser. It's driven by the
+`decision_tree.toml` in your config folder (see `cfgs/example/decision_tree.toml`);
+delete that file to disable the feature for a setup.
 
 A tree is a set of named nodes. Each node has a `question` and a list of
 `choices`; every choice has a `label` and **exactly one** of:
@@ -227,6 +260,7 @@ Navigate with numbers/arrows, `Enter` to choose, `Backspace` to go up a question
 `Esc` to cancel. If the file is missing or invalid, the option reports it instead
 of running; validation errors are shown on the startup screen.
 
-See the `suggesters_examples/` folder for working examples — `10_by_extension.py`
-(config-relative destinations + confidence) and `20_dated_media.py` (files+dirs,
-multiple suggestions, rename). Copy them into `suggesters/` to enable them.
+See `cfgs/example/suggesters/` for working examples — `10_by_extension.py`
+(config-relative destinations + confidence), `20_dated_media.py` (files+dirs,
+multiple suggestions, rename), and `30_junk.py` (a deletion + CERTAIN confidence).
+They're active in any setup copied from `cfgs/example`.

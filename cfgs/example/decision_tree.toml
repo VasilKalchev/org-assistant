@@ -1,7 +1,5 @@
-# Decision tree for the "Help me decide" (h) option.
-#
-# Copy to  decision_tree.toml  next to your config.toml (or point at it with the
-# `decision_tree` key in config.toml).
+# Decision tree for the "Help me decide" (h) option, loaded from this config
+# folder. Delete this file to disable the feature for a setup.
 #
 # A tree is a set of named [nodes.<id>]. Each node asks a `question` and lists
 # `choices`. Every choice has a `label` and EXACTLY ONE of:

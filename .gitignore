@@ -2,6 +2,8 @@ __pycache__/
 *.py[cod]
 .claude/
 
-# Personal/active suggester scripts live here; the tracked reference copies are
-# in suggesters_examples/.
-/suggesters/
+# Config folders: only cfgs/example is tracked. Copy it to cfgs/default (loaded
+# when no --config-folder is given) or to cfgs/<name>; those stay out of git.
+/cfgs/*
+!/cfgs/example
+cfgs/example/ignored.json   # never commit runtime state, even in the example

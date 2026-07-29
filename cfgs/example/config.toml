@@ -1,0 +1,27 @@
+# org-assistant configuration.
+#
+# This is the tracked reference setup. To make your own, copy the whole folder:
+#     cp -r cfgs/example cfgs/default
+# The app loads cfgs/default when you don't pass --config-folder / -cf. Create more
+# folders (cfgs/<name>) for other inboxes and select one with -cf.
+#
+# Only two things are configured here; the suggesters, decision tree, and ignore
+# list live as files in this same folder (suggesters/, decision_tree.toml,
+# ignored.json). A leading ~ is expanded; relative paths resolve against this folder.
+
+# Root of your organized files: the starting folder for manual browsing ([m]) and
+# offered to suggesters that accept a config argument (see README).
+base_dir = "~/"
+
+# Optional colour overrides. Each role is "fg" or "fg on bg"; omit any to keep the
+# default shown below. Colours: black, red, green, yellow, blue, magenta, cyan,
+# white, or "default" (the terminal's own colour).
+[colors]
+title    = "cyan"           # section headers / app name area
+accent   = "magenta"        # app name, file name, highlighted hotkeys
+key      = "yellow"         # legend and prompts
+dim      = "white"          # de-emphasised text (paths, details)
+error    = "red"
+ok       = "green"          # success messages
+selected = "black on blue"  # the highlighted row
+bar      = "black on cyan"  # progress bar fill

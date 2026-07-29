@@ -1,4 +1,10 @@
-"""Configuration loading."""
+"""Configuration loading.
+
+Everything for one setup lives in a single *config folder*: a `config.toml`
+(settings), a `suggesters/` directory, a `decision_tree.toml`, and the runtime
+`ignored.json`. The app loads `cfgs/default` unless a folder is passed explicitly;
+duplicate `cfgs/example` to create your own.
+"""
 
 from __future__ import annotations
 
@@ -7,13 +13,11 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+_REPO_ROOT = Path(__file__).resolve().parent.parent
 
-def _xdg(env_var: str, default_sub: str) -> Path:
-    base = os.environ.get(env_var)
-    return Path(base) if base else Path.home() / default_sub
-
-
-DEFAULT_CONFIG_PATH = _xdg("XDG_CONFIG_HOME", ".config") / "org-assistant" / "config.toml"
+# Loaded when no --config-folder is given. It is the user's own setup (git-ignored);
+# copy cfgs/example here to get started.
+DEFAULT_CONFIG_DIR = _REPO_ROOT / "cfgs" / "default"
 
 
 @dataclass
@@ -23,36 +27,32 @@ class Config:
     ignore_file: Path
     decision_tree: Path | None  # "Help me decide" tree file, else None
     colors: dict  # optional [colors] overrides: role -> "fg[ on bg]" (parsed by the UI)
-    source: Path | None  # the config file actually loaded, else None (defaults)
+    source: Path  # the config folder in use
 
     @classmethod
-    def load(cls, config_path: Path | None = None) -> "Config":
-        path = config_path or DEFAULT_CONFIG_PATH
+    def load(cls, config_folder: Path | None = None) -> "Config":
+        folder = (config_folder or DEFAULT_CONFIG_DIR).expanduser()
+
         data: dict = {}
-        if path.is_file():
-            with path.open("rb") as fh:
+        cfg_file = folder / "config.toml"
+        if cfg_file.is_file():
+            with cfg_file.open("rb") as fh:
                 data = tomllib.load(fh)
 
-        base = path.parent if path.is_file() else Path.cwd()
-        repo_root = Path(__file__).resolve().parent.parent
+        raw_base = data.get("base_dir")
+        if raw_base:
+            base_dir = Path(os.path.expanduser(str(raw_base)))
+            if not base_dir.is_absolute():
+                base_dir = folder / base_dir
+        else:
+            base_dir = Path.home()
 
-        def resolve(value, default: Path) -> Path:
-            if not value:
-                return default
-            p = Path(os.path.expanduser(str(value)))
-            return p if p.is_absolute() else base / p
-
+        decision_tree = folder / "decision_tree.toml"
         return cls(
-            suggesters_dir=resolve(data.get("suggesters_dir"), repo_root / "suggesters"),
-            base_dir=resolve(data.get("base_dir"), Path.home()),
-            ignore_file=resolve(
-                data.get("ignore_file"),
-                _xdg("XDG_STATE_HOME", ".local/state") / "org-assistant" / "ignored.json",
-            ),
-            decision_tree=resolve(
-                data.get("decision_tree"),
-                (path.parent / "decision_tree.toml") if path.is_file() else None,
-            ),
+            suggesters_dir=folder / "suggesters",
+            base_dir=base_dir,
+            ignore_file=folder / "ignored.json",
+            decision_tree=decision_tree if decision_tree.is_file() else None,
             colors=data.get("colors") or {},
-            source=path if path.is_file() else None,
+            source=folder,
         )
