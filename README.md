@@ -1,7 +1,28 @@
-# org-assistant
+# <img src="doc/assets/logo.svg" alt="" width="28" height="28"> org-assistant
 
-An interactive TUI (Python + curses) for triaging files and folders out of an
-"inbox" directory into your filesystem.
+![python 3.11+](https://img.shields.io/badge/python-3.11%2B-d9a441?style=flat-square&labelColor=21262d)
+![dependencies optional](https://img.shields.io/badge/dependencies-optional-3fb950?style=flat-square&labelColor=21262d)
+![tests](https://img.shields.io/badge/tests-unittest-8b949e?style=flat-square&labelColor=21262d)
+
+**An interactive TUI for triaging files and folders out of an "inbox" directory
+into your filesystem — with pluggable scripts that suggest where things go.**
+
+![org-assistant deciding where an inbox file goes](doc/assets/screenshot.png)
+
+<sub>TODO: replace with a real terminal screenshot of a decision screen (a few
+suggestions, the legend, and a preview).</sub>
+
+- [What it does](#org-assistant)
+- [Requirements](#requirements)
+- [Layout](#layout)
+- [Tests](#tests)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Action logs](#action-logs)
+- [Writing a suggester script](#writing-a-suggester-script)
+- ["Help me decide" (the decision tree)](#help-me-decide-the-decision-tree)
+
+---
 
 For each entry directly under the root directory you get four choices:
 
@@ -22,16 +43,43 @@ can offer their own preview/open popup.
 
 - Python 3.11+ (uses `tomllib`; developed against 3.14).
 - A terminal with `curses` — part of the standard library on Linux/macOS.
-- Optional: [`Send2Trash`](https://pypi.org/project/Send2Trash/) (`pip install
-  Send2Trash`, or `pip install -r requirements.txt`) — needed only for suggested
-  **deletions**, which move items to the OS recycle bin. Without it, delete
-  suggestions report that it's missing rather than deleting anything.
+- Optional: [`Send2Trash`](https://pypi.org/project/Send2Trash/) — needed only
+  for suggested **deletions**, which move items to the OS recycle bin. Without
+  it, delete suggestions report that it's missing rather than deleting
+  anything. Install it with the `trash` extra (see below).
+
+## Install
+
+```bash
+pipx install -e ".[trash]"      # drop ".[trash]" to skip the recycle-bin extra
+```
+
+[`pipx`](https://pipx.pypa.io/) is the standard way to install a Python CLI
+tool: it puts `org-assistant` on your `PATH` while keeping its dependencies in
+their own isolated environment, with no venv to remember to activate. Install
+pipx itself once with `pip install --user pipx && pipx ensurepath` (or your OS
+package manager) if you don't have it yet.
+
+Prefer a plain venv instead?
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[trash]"
+```
+
+Prefer not to install anything? Run it straight from a checkout instead:
+
+```bash
+python -m org_assistant [ROOT] [-c FOLDER] [-ls] [-s] [--ignore-certain]
+```
 
 ## Layout
 
 ```
-org-assistant.py       CLI entry point (argument parsing)
-orgassistant/
+org_assistant/
+    cli.py             CLI entry point (argument parsing); installed as the `org-assistant` command
+    __main__.py        lets you run it uninstalled: python -m org_assistant
     config.py          load configuration
     suggesters.py      load suggester scripts and gather suggestions
     decision.py        the "Help me decide" tree
@@ -39,13 +87,13 @@ orgassistant/
     actions.py         ignore list, moving entries, recycle-bin deletion
     ui.py              the curses interface
 cfgs/
-    example/           tracked reference setup — copy to cfgs/default (or cfgs/<name>)
+    example/           tracked reference setup — copy it wherever your own setup should
+                       live (see Configuration for where that is)
         config.toml        settings (base_dir + colours)
         decision_tree.toml the "Help me decide" tree
         suggesters/        suggester scripts
         ignored.json       ignore list (created at runtime)
         logs/              action logs (created at runtime)
-    default/           your own setup, loaded when no --config-folder is given (git-ignored)
 tests/                 unittest suite (see Tests)
 ```
 
@@ -59,22 +107,24 @@ python -m unittest discover -s tests -t .
 ```
 
 The UI-helper tests need `curses` and are skipped where it isn't available (e.g.
-Windows without `windows-curses`); everything else runs anywhere.
+Windows without `windows-curses`); everything else runs anywhere. CI
+(`.github/workflows/tests.yml`) runs this on Python 3.11–3.13 on every push and
+pull request.
 
 ## Usage
 
 ```bash
-python org-assistant.py [ROOT] [-cf FOLDER] [-ls] [-sm] [-ic]
+org-assistant [ROOT] [-c FOLDER] [-ls] [-s] [--ignore-certain]
 ```
 
 - `ROOT` — the inbox directory. Only entries **directly under** it are processed
-  (no recursion into subfolders). Required to organize; omit it for `-ls` / `-sm`.
-- `--config-folder`, `-cf FOLDER` — the config folder to use. Defaults to
-  `cfgs/default` (see Configuration).
+  (no recursion into subfolders). Required to organize; omit it for `-ls` / `-s`.
+- `--config-folder`, `-c FOLDER` — the config folder to use (see Configuration
+  for how it's resolved when omitted).
 - `--list-suggesters`, `-ls` — print the loaded suggester scripts and exit.
-- `--summary`, `-sm` — print a summary of your manual actions (from the logs) and
+- `--summary`, `-s` — print a summary of your manual actions (from the logs) and
   exit (see Action logs).
-- `--ignore-certain`, `-ic` — ignore the `CERTAIN` short-circuit and run every
+- `--ignore-certain` — ignore the `CERTAIN` short-circuit and run every
   suggester even after one is certain (by default a certain suggestion stops the
   rest — see below).
 
@@ -119,8 +169,7 @@ item gets a ` (n)` suffix).
 
 ## Configuration
 
-Everything for one setup lives in a **config folder** — nothing is written to
-`~/.config` or `~/.local`. A folder contains:
+Everything for one setup lives in a **config folder**. A folder contains:
 
 ```
 config.toml          settings (base_dir + [colors])
@@ -130,23 +179,37 @@ ignored.json         the ignore list (created at runtime)
 logs/                action logs (created at runtime)
 ```
 
-`cfgs/example/` is the tracked reference. To get started, copy it to `cfgs/default`
-— the folder the app loads when you don't pass `-cf`:
+`cfgs/example/` in this repo is the tracked reference — copy it to wherever you
+want a setup to live. Which folder gets used is resolved in this order:
+
+1. `--config-folder` / `-c FOLDER`, if given.
+2. `./.org-assistant`, if it exists in the current directory — a project
+   directory can carry its own setup that's picked up automatically from
+   inside it.
+3. Otherwise, this OS's default config location (via
+   [`platformdirs`](https://pypi.org/project/platformdirs/) —
+   `~/.config/org-assistant` on Linux, `~/Library/Application Support/org-assistant`
+   on macOS, `%APPDATA%\org-assistant` on Windows). Since this one isn't
+   visible from wherever you happen to be standing, the CLI prints the path
+   whenever it's the one used.
 
 ```bash
-cp -r cfgs/example cfgs/default
-python org-assistant.py ~/inbox          # uses cfgs/default
+# One inbox you always run from the same project directory:
+cp -r cfgs/example ./.org-assistant
+org-assistant ~/inbox                     # picked up automatically
+
+# One inbox, used from anywhere — the OS default:
+cp -r cfgs/example ~/.config/org-assistant   # path shown above is Linux; adjust per OS
+org-assistant ~/inbox                     # falls back to it automatically
+
+# Any number of additional setups, selected explicitly:
+cp -r cfgs/example ~/configs/work
+org-assistant ~/work-inbox -c ~/configs/work
 ```
 
-For more inboxes, make more folders and select one explicitly:
-
-```bash
-cp -r cfgs/example cfgs/work
-python org-assistant.py ~/work-inbox -cf cfgs/work
-```
-
-Only `cfgs/example` is tracked in git; `cfgs/default` and any others are yours
-(git-ignored), so your setups and ignore lists never end up in the repo.
+Only `cfgs/example` is tracked in git — every setup you make from it (wherever
+it lives) is yours, so your suggesters and ignore lists never end up in the
+repo.
 
 `config.toml` holds just two things (see `cfgs/example/config.toml`):
 
@@ -172,7 +235,7 @@ Reviewing the manual log is the point: it shows what you keep sorting by hand, s
 recurring patterns can become new suggester scripts. Get a grouped overview with:
 
 ```bash
-python org-assistant.py -sm            # or: -sm -cf cfgs/<name>
+org-assistant -s             # or: -s -c /path/to/another/setup
 ```
 
 which prints your manual moves grouped by destination folder (with example
@@ -235,11 +298,11 @@ Notes:
 
 A dict suggestion may include `"confidence"` — a level name (`"low"`, `"medium"`,
 `"high"`, `"certain"`), the matching integer `1`–`4`, or the `Confidence` enum
-from `orgassistant.suggesters`. It defaults to `"medium"`.
+from `org_assistant.suggesters`. It defaults to `"medium"`.
 
 - Suggestions are presented **sorted by confidence**, highest first.
 - `"certain"` is special: it means the suggester is sure, so the remaining
-  suggesters are **not run**. Pass `--ignore-certain` / `-ic` to run them anyway.
+  suggesters are **not run**. Pass `--ignore-certain` to run them anyway.
 
 The confidence is shown next to each suggestion, e.g. `[by_extension · high]`.
 
