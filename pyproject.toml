@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "org-assistant"
+version = "0.9"
+description = "An interactive TUI for triaging files and folders out of an inbox directory."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+authors = [{ name = "Vasil Kalchev", email = "vase7u@gmail.com" }]
+classifiers = [
+    "Environment :: Console :: Curses",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Desktop Environment :: File Managers",
+    "Topic :: Utilities",
+]
+dependencies = [
+    # Resolves the OS's default config location (~/.config on Linux,
+    # ~/Library/Application Support on macOS, %APPDATA% on Windows).
+    "platformdirs>=4",
+    # `curses` isn't in the Windows stdlib.
+    "windows-curses>=2.3; platform_system == 'Windows'",
+]
+
+[project.urls]
+Changelog = "https://github.com/VasilKalchev/org-assistant/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# Needed only for suggested deletions (moves items to the OS recycle bin).
+trash = ["Send2Trash>=1.8"]
+
+[project.scripts]
+org-assistant = "org_assistant.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["org_assistant"]

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Command-line entry point for org-assistant."""
 
 from __future__ import annotations
@@ -7,30 +6,35 @@ import argparse
 import sys
 from pathlib import Path
 
-from orgassistant.actionlog import ActionLog, read_records, summarize_manual
-from orgassistant.actions import IgnoreList
-from orgassistant.config import DEFAULT_CONFIG_DIR, Config
-from orgassistant.decision import load_tree
-from orgassistant.suggesters import load_suggesters
+from .actionlog import ActionLog, read_records, summarize_manual
+from .actions import IgnoreList
+from .config import CWD_CONFIG_DIRNAME, Config, os_default_config_dir
+from .decision import load_tree
+from .suggesters import load_suggesters
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Interactively organize an inbox directory.")
     parser.add_argument("root", type=Path, nargs="?", default=None,
                         help="Root directory to process (the inbox).")
-    parser.add_argument("--config-folder", "-cf", type=Path, default=None,
-                        help=f"Config folder to use (default: {DEFAULT_CONFIG_DIR}). "
+    parser.add_argument("--config-folder", "-c", type=Path, default=None,
+                        help="Config folder to use. Defaults to "
+                             f"./{CWD_CONFIG_DIRNAME} if present, otherwise this OS's "
+                             f"default config location ({os_default_config_dir()}). "
                              "Duplicate cfgs/example to make your own.")
     parser.add_argument("--list-suggesters", "-ls", action="store_true",
                         help="List loaded suggester scripts and exit.")
-    parser.add_argument("--summary", "-sm", action="store_true",
+    parser.add_argument("--summary", "-s", action="store_true",
                         help="Print a summary of manual actions (from the logs) and exit.")
-    parser.add_argument("--ignore-certain", "-ic", action="store_true",
+    parser.add_argument("--ignore-certain", action="store_true",
                         help="Ignore the CERTAIN short-circuit — run every suggester "
                              "even after one is certain (default: stop at the first).")
     args = parser.parse_args(argv)
 
     config = Config.load(args.config_folder)
+    if config.used_os_default:
+        print(f"No --config-folder given and no ./{CWD_CONFIG_DIRNAME} here — "
+              f"using the OS default config folder: {config.source}", file=sys.stderr)
 
     if args.summary:
         print(f"config folder: {config.source}")
@@ -56,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     if not root.is_dir():
         parser.error(f"root is not a directory: {root}")
 
-    from orgassistant import ui  # imported here so non-UI commands need no curses
+    from . import ui  # imported here so non-UI commands need no curses
 
     tree, tree_errors = load_tree(config.decision_tree)
     ignore = IgnoreList(config.ignore_file)
