@@ -1,10 +1,10 @@
-"""Tests for orgassistant.decision (the "Help me decide" tree loader)."""
+"""Tests for org_assistant.decision (the "Help me decide" tree loader)."""
 
 import tempfile
 import unittest
 from pathlib import Path
 
-from orgassistant.decision import load_tree
+from org_assistant.decision import load_tree
 
 VALID = """
 root = "start"
@@ -78,6 +78,23 @@ class LoadTreeTests(unittest.TestCase):
     def test_no_nodes(self):
         msg = self._errors('root="a"')
         self.assertIn("nodes", msg)
+
+    def test_root_not_a_defined_node(self):
+        msg = self._errors('root="bogus"\n[nodes.a]\nquestion="q"\nchoices=[{label="x",target="~/a"}]')
+        self.assertIn("not a defined node", msg)
+
+    def test_choice_missing_label(self):
+        msg = self._errors('root="a"\n[nodes.a]\nquestion="q"\nchoices=[{target="~/a"}]')
+        self.assertIn("missing 'label'", msg)
+
+    def test_invalid_toml_syntax(self):
+        tree, errors = load_tree(self._write("not = [valid toml"))
+        self.assertIsNone(tree)
+        self.assertTrue(errors)
+
+    def test_node_lookup(self):
+        tree, _ = load_tree(self._write(VALID))
+        self.assertEqual(tree.node("doc").id, "doc")
 
 
 if __name__ == "__main__":

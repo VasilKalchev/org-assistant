@@ -1,10 +1,11 @@
-"""Tests for orgassistant.actionlog (routing, records, summary, robustness)."""
+"""Tests for org_assistant.actionlog (routing, records, summary, robustness)."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
-from orgassistant.actionlog import ActionLog, read_records, summarize_manual
+from org_assistant.actionlog import ActionLog, read_records, summarize_manual
 
 
 class ActionLogTests(unittest.TestCase):
@@ -37,6 +38,21 @@ class ActionLogTests(unittest.TestCase):
 
     def test_read_missing(self):
         self.assertEqual(read_records(self.folder / "nope.jsonl"), [])
+
+    def test_read_skips_corrupt_lines(self):
+        path = self.folder / "mixed.jsonl"
+        path.write_text('{"action": "move"}\nnot json\n{"action": "delete"}\n')
+        records = read_records(path)
+        self.assertEqual([r["action"] for r in records], ["move", "delete"])
+
+    def test_read_unreadable_file_returns_empty(self):
+        if os.geteuid() == 0:
+            self.skipTest("permission bits have no effect when running as root")
+        path = self.folder / "secret.jsonl"
+        path.write_text('{"action": "move"}\n')
+        path.chmod(0o000)
+        self.addCleanup(path.chmod, 0o644)
+        self.assertEqual(read_records(path), [])
 
     def test_summary_groups_by_destination(self):
         for name in ("inv1.pdf", "inv2.pdf", "inv3.pdf"):

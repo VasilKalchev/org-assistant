@@ -1,14 +1,16 @@
-"""Tests for the pure helpers in orgassistant.ui.
+"""Tests for the pure helpers in org_assistant.ui.
 
 The ui module imports `curses`, which is unavailable on some platforms (e.g.
 Windows without windows-curses); the whole module is skipped there.
 """
 
+import tempfile
 import unittest
+from pathlib import Path
 
 try:
     import curses  # noqa: F401
-    from orgassistant import ui
+    from org_assistant import ui
     HAVE_CURSES = True
 except ImportError:
     HAVE_CURSES = False
@@ -44,6 +46,18 @@ class ParseColorTests(unittest.TestCase):
     def test_unknown_falls_back(self):
         self.assertEqual(ui._parse_color("bogus"), (curses.COLOR_WHITE, -1))
         self.assertEqual(ui._parse_color("cyan on bogus"), (curses.COLOR_CYAN, -1))
+
+
+@unittest.skipUnless(HAVE_CURSES, "curses is not available")
+class NearestExistingTests(unittest.TestCase):
+    def test_existing_path_returned_as_is(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.assertEqual(ui._nearest_existing(tmp), tmp)
+
+    def test_missing_path_climbs_to_closest_existing_ancestor(self):
+        tmp = Path(tempfile.mkdtemp())
+        missing = tmp / "a" / "b" / "c"
+        self.assertEqual(ui._nearest_existing(missing), tmp)
 
 
 if __name__ == "__main__":
