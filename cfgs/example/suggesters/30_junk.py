@@ -2,7 +2,7 @@
 
 Demonstrates:
   * a deletion suggestion (`{"delete": True}`);
-  * CERTAIN confidence — for these exact names there's nothing to think about, so
+  * CERTAIN confidence - for these exact names there's nothing to think about, so
     other suggesters are skipped (unless you pass --all-suggesters).
 
 Deletions require the optional Send2Trash package and are always confirmed before

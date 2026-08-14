@@ -4,16 +4,16 @@ Everything for one setup lives in a single *config folder*: a `config.toml`
 (settings), a `suggesters/` directory, a `decision_tree.toml`, and the runtime
 `ignored.json`. Each of those paths defaults to living inside the folder, but
 `config.toml` may override any of them (`suggesters_dir`, `decision_tree`,
-`ignore_file`, `logs_dir`) to point elsewhere — e.g. suggester scripts kept in
+`ignore_file`, `logs_dir`) to point elsewhere - e.g. suggester scripts kept in
 a separate dotfiles/scripts repo rather than copied into every config folder.
 
 Which folder is used is resolved in this order:
 
 1. ``--config-folder`` / ``-c``, if given.
-2. ``./.org-assistant``, if it exists in the current directory — lets a
+2. ``./.org-assistant``, if it exists in the current directory - lets a
    project directory carry its own setup.
 3. Otherwise, the OS's default config location for this app (see
-   :func:`os_default_config_dir`) — printed by the CLI when it's the one used,
+   :func:`os_default_config_dir`) - printed by the CLI when it's the one used,
    since unlike the first two it isn't visible from where you're standing.
 
 Duplicate `cfgs/example` to any of those locations to create a setup.

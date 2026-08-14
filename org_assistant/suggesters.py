@@ -1,13 +1,13 @@
 """The suggester plugin system: load scripts and gather their suggestions.
 
 A suggester is a `.py` file in the suggesters directory that defines
-`suggest(path)` — or `suggest(path, config)` to read configuration — and,
+`suggest(path)` - or `suggest(path, config)` to read configuration - and,
 optionally, a `HANDLES` attribute ("file", "dir", or "both").
 
 A suggestion may propose a move *or* a deletion, and may carry a confidence
 level (see `Confidence`). See README.md for the full contract.
 
-Pure data — no curses — so it can be unit-tested without a terminal.
+Pure data - no curses - so it can be unit-tested without a terminal.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class Confidence(IntEnum):
     LOW = 1
     MEDIUM = 2
     HIGH = 3
-    CERTAIN = 4   # "absolutely sure" — stops the remaining suggesters running
+    CERTAIN = 4   # "absolutely sure" - stops the remaining suggesters running
 
 
 _CONF_BY_NAME = {c.name.lower(): c for c in Confidence}

@@ -1,6 +1,6 @@
 """Tests for org_assistant.cli (argument parsing, non-interactive commands).
 
-Only the non-curses branches (-ls, -s, and argument errors) are covered here —
+Only the non-curses branches (-ls, -s, and argument errors) are covered here -
 actually organizing a root imports and drives org_assistant.ui, which needs a
 real terminal.
 """

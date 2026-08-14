@@ -1,14 +1,14 @@
 """Append-only logs of file actions, kept inside the active config folder.
 
 Two JSON-lines files under ``<config folder>/logs/``:
-  * ``manual.jsonl``    — moves made by hand ("choose a folder manually") and via
+  * ``manual.jsonl``    - moves made by hand ("choose a folder manually") and via
                           "Help me decide".
-  * ``suggester.jsonl`` — moves and deletions accepted from suggester scripts.
+  * ``suggester.jsonl`` - moves and deletions accepted from suggester scripts.
 
 Reviewing ``manual.jsonl`` (see :func:`summarize_manual`) shows what you keep
 sorting by hand, so recurring patterns can become new suggester scripts.
 
-Pure data — no curses — so it can be unit-tested without a terminal.
+Pure data - no curses - so it can be unit-tested without a terminal.
 """
 
 from __future__ import annotations

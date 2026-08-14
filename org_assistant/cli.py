@@ -27,13 +27,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--summary", "-s", action="store_true",
                         help="Print a summary of manual actions (from the logs) and exit.")
     parser.add_argument("--ignore-certain", action="store_true",
-                        help="Ignore the CERTAIN short-circuit — run every suggester "
+                        help="Ignore the CERTAIN short-circuit - run every suggester "
                              "even after one is certain (default: stop at the first).")
     args = parser.parse_args(argv)
 
     config = Config.load(args.config_folder)
     if config.used_os_default:
-        print(f"No --config-folder given and no ./{CWD_CONFIG_DIRNAME} here — "
+        print(f"No --config-folder given and no ./{CWD_CONFIG_DIRNAME} here - "
               f"using the OS default config folder: {config.source}", file=sys.stderr)
 
     if args.summary:

@@ -4,7 +4,7 @@ A tree is a map of named nodes loaded from a TOML file. Each node asks a
 `question`; each of its `choices` either jumps to another node (`goto`) or names
 a destination folder (`target`, a leaf). See README.md for the format.
 
-Pure data — no curses — so it can be unit-tested without a terminal.
+Pure data - no curses - so it can be unit-tested without a terminal.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ class DecisionTree:
 def load_tree(path: Path | None) -> tuple[DecisionTree | None, list[str]]:
     """Load and validate a decision tree.
 
-    Returns (tree, errors). A missing/undefined path yields (None, []) — the
+    Returns (tree, errors). A missing/undefined path yields (None, []) - the
     feature is simply not configured. A present-but-invalid file yields
     (None, [messages]).
     """

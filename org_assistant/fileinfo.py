@@ -1,6 +1,6 @@
 """Inspecting an entry for display: size, kind, modification time, preview.
 
-Pure data — no curses — so it can be unit-tested without a terminal.
+Pure data - no curses - so it can be unit-tested without a terminal.
 """
 
 from __future__ import annotations

@@ -11,7 +11,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   uninstalled). The package was renamed `orgassistant` → `org_assistant`.
 - Config-folder resolution reworked: `--config-folder` / `-c`, else
   `./.org-assistant` in the current directory, else this OS's default config
-  location (via `platformdirs`) — printed when it's the one used. `config.toml`
+  location (via `platformdirs`) - printed when it's the one used. `config.toml`
   can now override `suggesters_dir`, `decision_tree`, `ignore_file`, and
   `logs_dir` independently of the config folder's own location.
 - `-sm` renamed to `-s`; `-ic` shorthand for `--ignore-certain` removed.

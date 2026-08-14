@@ -57,7 +57,7 @@ def send_to_trash(entry: Path) -> None:
         from send2trash import send2trash
     except ImportError as exc:  # optional dependency
         raise RuntimeError(
-            "deletion needs the 'Send2Trash' package — install it with: "
+            "deletion needs the 'Send2Trash' package - install it with: "
             "pip install Send2Trash"
         ) from exc
     send2trash(str(entry))

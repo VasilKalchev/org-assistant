@@ -347,7 +347,7 @@ def decide_entry(stdscr, entry: Path, index: int, total: int,
             return DONE
         if opt.type == "help":
             if tree is None:
-                message = "No decision tree configured — set decision_tree in your config"
+                message = "No decision tree configured - set decision_tree in your config"
                 return None
             return run_decision(stdscr, entry, details, tree, config, log)
         return None
@@ -500,7 +500,7 @@ def _delete(stdscr, entry: Path) -> bool:
 
 
 # --------------------------------------------------------------------------- #
-# "Help me decide" — walk the decision tree
+# "Help me decide" - walk the decision tree
 # --------------------------------------------------------------------------- #
 
 def _nearest_existing(path: Path) -> Path:
@@ -619,7 +619,7 @@ def _process_directory(stdscr, directory: Path, suggesters, tree, config,
                               ignore, log, run_all, can_ascend)
         if result == QUIT:
             return QUIT
-        if result == ASCEND:  # user backed out of this folder — hand back to caller
+        if result == ASCEND:  # user backed out of this folder - hand back to caller
             return DONE
     return DONE
 

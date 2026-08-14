@@ -14,7 +14,7 @@ trash-delete action only.
 ## Commands
 
 ```bash
-# Install (editable) — gives you the `org-assistant` command
+# Install (editable) - gives you the `org-assistant` command
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[trash]"      # drop ".[trash]" to skip the Send2Trash extra
 
@@ -47,14 +47,14 @@ automatically where `curses` isn't available (e.g. Windows without `windows-curs
 ## Architecture
 
 **Config folders are the unit of configuration**, not global state. Everything for one
-inbox setup — `config.toml`, `suggesters/`, `decision_tree.toml`, `ignored.json`,
-`logs/` — lives together under a single directory, located anywhere on disk.
+inbox setup - `config.toml`, `suggesters/`, `decision_tree.toml`, `ignored.json`,
+`logs/` - lives together under a single directory, located anywhere on disk.
 `resolve_config_folder()` (`org_assistant/config.py`) picks which one in priority order:
 explicit `-c`/`--config-folder` > `./.org-assistant` in the cwd > the OS default
 (`platformdirs.user_config_dir`, e.g. `~/.config/org-assistant` on Linux). `Config.load()`
 resolves that folder into a `Config` dataclass (with a `used_os_default` flag `cli.py`
 uses to print the path when it wasn't explicit or cwd-local) that every other module reads
-from — there is no other source of settings. `cfgs/example` in the repo is only a tracked
+from - there is no other source of settings. `cfgs/example` in the repo is only a tracked
 template to copy from; it plays no role in resolution.
 
 **Strict separation between pure logic and curses.** `actionlog.py`, `actions.py`,
@@ -66,18 +66,18 @@ commands (`-ls`, `-s`) never need a terminal at all.
 **The suggester plugin system** (`suggesters.py`) dynamically loads every `*.py` file in
 a config folder's `suggesters/` directory via `importlib.util`, alphabetically by
 filename (hence the `10_`, `20_`, `30_` prefix convention in `cfgs/example/suggesters/`
-— load/run order is filename order). Each script defines `suggest(path)` or
+- load/run order is filename order). Each script defines `suggest(path)` or
 `suggest(path, config)` and an optional `HANDLES` ("file"/"dir"/"both"). Return values
 are normalized into `Suggestion` objects (`_normalize`), sorted by `Confidence`
 (LOW/MEDIUM/HIGH/CERTAIN), de-duplicated, and a `CERTAIN` suggestion short-circuits
 remaining suggesters unless `--ignore-certain` is passed. A bad suggester script raises
-inside `gather_suggestions` and is caught per-script — one broken script degrades to an
+inside `gather_suggestions` and is caught per-script - one broken script degrades to an
 error message rather than crashing the run. See `README.md` for the full suggester
-return-value contract (str / tuple / dict forms) — it's the plugin API contract, not an
+return-value contract (str / tuple / dict forms) - it's the plugin API contract, not an
 implementation detail.
 
 **The decision tree** (`decision.py`) is a separate, independent way to reach a
-destination — a TOML-defined graph of `Node`s (a `question` + `Choice`s), each choice
+destination - a TOML-defined graph of `Node`s (a `question` + `Choice`s), each choice
 either `goto`-ing another node or terminating at a `target` folder that opens the manual
 folder browser. `load_tree()` validates the whole graph up front (undefined root,
 dangling `goto`s, choices needing exactly one of `goto`/`target`) and returns errors
@@ -88,7 +88,7 @@ error shown on the startup screen" instead of crashing.
 navigable option list out of: suggester suggestions + manual browse + help (decision
 tree) + skip + delete + ignore. Folders can be "descended into" (`_process_directory`,
 called recursively) to organize their contents item-by-item instead of moving the whole
-folder — `Backspace` ascends back out. This recursion, plus the main per-root loop
+folder - `Backspace` ascends back out. This recursion, plus the main per-root loop
 (`_main_loop`), is the actual control flow of the app; `cli.py`'s `main()` is just
 argument parsing and wiring dependencies together before calling `ui.run()`.
 
@@ -101,6 +101,6 @@ only the manual log, on the premise that recurring manual patterns are candidate
 suggester scripts (this is the intended feedback loop between using the tool and writing
 suggesters).
 
-**Confidence is an `IntEnum`** (`Confidence` in `suggesters.py`) — comparisons and
+**Confidence is an `IntEnum`** (`Confidence` in `suggesters.py`) - comparisons and
 sorting rely on its integer ordering (`CERTAIN` = 4 is highest), so treat it as ordered
 data, not just labels, when touching suggestion-sorting code.

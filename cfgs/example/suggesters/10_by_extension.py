@@ -1,7 +1,7 @@
 """Suggest a folder based on the file extension.
 
 Demonstrates:
-  * reading config — `suggest(path, config)` builds destinations under
+  * reading config - `suggest(path, config)` builds destinations under
     `config.base_dir`;
   * returning a confidence level.
 
