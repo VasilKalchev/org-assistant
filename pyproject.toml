@@ -27,7 +27,7 @@ dependencies = [
 ]
 
 [project.urls]
-Changelog = "https://github.com/VasilKalchev/org-assistant/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/VasilKalchev/org-assistant/blob/main/doc/CHANGELOG.md"
 
 [project.optional-dependencies]
 # Needed only for suggested deletions (moves items to the OS recycle bin).

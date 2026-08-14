@@ -42,7 +42,14 @@ can offer their own preview/open popup.
 ## Requirements
 
 - Python 3.11+ (uses `tomllib`; developed against 3.14).
-- A terminal with `curses` - part of the standard library on Linux/macOS.
+- A terminal with `curses`. On Linux/macOS this is part of the standard
+  library; on Windows it isn't, so installing this project also pulls in
+  [`windows-curses`](https://pypi.org/project/windows-curses/) there (and
+  only there - it's declared with a `platform_system == 'Windows'` marker in
+  `pyproject.toml`, so Linux/macOS installs never see it).
+- [`platformdirs`](https://pypi.org/project/platformdirs/) - installed
+  automatically as a regular dependency. It resolves this OS's default config
+  location (see Configuration).
 - Optional: [`Send2Trash`](https://pypi.org/project/Send2Trash/) - needed only
   for suggested **deletions**, which move items to the OS recycle bin. Without
   it, delete suggestions report that it's missing rather than deleting
