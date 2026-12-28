@@ -9,9 +9,6 @@ into your filesystem - with pluggable scripts that suggest where things go.**
 
 ![org-assistant deciding where an inbox file goes](doc/assets/screenshot.png)
 
-<sub>TODO: replace with a real terminal screenshot of a decision screen (a few
-suggestions, the legend, and a preview).</sub>
-
 - [What it does](#org-assistant)
 - [Requirements](#requirements)
 - [Layout](#layout)
